@@ -36,10 +36,15 @@ local CONFIG = {
 	TaserItemName = "Taser",
 
 	-- Auto aim config
-	AimMaxDistance = 0,                         -- 0 = INFINITE target distance
+	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
 	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant snap)
 	AimTargetPart = "Head",                     -- "Head" or "HumanoidRootPart"
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
+
+	-- Spectate config
+	SpectateDistance = 9,
+	SpectateHeight = 3,
+	SpectateSmoothness = 0.25,
 
 	-- Damage flash config
 	DamageFlashEnabled = true,                  -- Set to false to disable damage flash
@@ -82,20 +87,31 @@ local DAMAGE_COLOR_PRESETS = {
 
 -- Presets for changing CONFIG.LabelScale from the Visuals tab
 local LABEL_SIZE_PRESETS = {
-	{ name = "Small", scale = 1 },
-	{ name = "Normal", scale = 1.5 },
-	{ name = "Large", scale = 3 },
-	{ name = "Huge", scale = 5 },
+	{ name = "Small", scale = 0.75 },
+	{ name = "Normal", scale = 1.0 },
+	{ name = "Large", scale = 1.35 },
+	{ name = "Huge", scale = 1.75 },
+}
+
+-- Presets for changing CONFIG.AimMaxDistance from the Visuals tab (0 = INF)
+local AIM_DISTANCE_PRESETS = {
+	{ label = "INF", distance = 0 },
+	{ label = "100 studs", distance = 100 },
+	{ label = "250 studs", distance = 250 },
+	{ label = "500 studs", distance = 500 },
+	{ label = "1000 studs", distance = 1000 },
 }
 
 local damagePresetIndex = 1
 local labelSizePresetIndex = 2
+local aimDistancePresetIndex = 1
 
 -- Feature states (StreamingEnabled: false = disabled)
 local states = {
 	xray = true,
 	autoAim = true,
 	aimTapMode = false, -- false = Hold, true = Tap toggle
+	spectateKnife = false,
 	streamingDisabled = false,
 	noFog = false,
 	fullBright = false,
@@ -461,7 +477,7 @@ end)
 -- ==================== CENTERED MAIN FRAME WITH TOP TABS ====================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.fromOffset(250, 396)
+mainFrame.Size = UDim2.fromOffset(250, 440)
 mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.ZIndex = 999999
@@ -599,6 +615,98 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 	return btn
 end
 
+-- ==================== SPECTATE KNIFE LOGIC ====================
+local function isInRound(player)
+	return player:GetAttribute(CONFIG.InRoundAttribute) == true
+end
+
+local function inventoryHasItem(player, itemName)
+	local inventory = player:FindFirstChild(CONFIG.InventoryFolderName)
+	if not inventory then
+		return false
+	end
+	return inventory:FindFirstChild(itemName) ~= nil
+end
+
+local function hasKnife(player)
+	return inventoryHasItem(player, CONFIG.KnifeItemName)
+end
+
+local function hasTaser(player)
+	return inventoryHasItem(player, CONFIG.TaserItemName)
+end
+
+local spectateBtn
+local spectateTarget = nil
+
+local function restoreLocalCamera()
+	if not camera then
+		camera = Workspace.CurrentCamera
+	end
+	if camera then
+		camera.CameraType = Enum.CameraType.Custom
+		local char = localPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			camera.CameraSubject = hum
+		end
+	end
+end
+
+local function refreshSpectateButton()
+	if not spectateBtn then
+		return
+	end
+	if states.spectateKnife then
+		local label = spectateTarget and spectateTarget.DisplayName or "Knife"
+		spectateBtn.Text = "Spectating: " .. label
+		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
+	else
+		spectateBtn.Text = "Spectate Knife: OFF"
+		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
+	end
+end
+
+local function findKnifeHolder()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= localPlayer and isInRound(player) and hasKnife(player) then
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if hum and root and hum.Health > 0 and hum:GetState() ~= Enum.HumanoidStateType.Dead then
+				return player
+			end
+		end
+	end
+	return nil
+end
+
+local function setSpectateKnife(enabled)
+	if enabled then
+		local holder = findKnifeHolder()
+		if not holder then
+			states.spectateKnife = false
+			spectateTarget = nil
+			restoreLocalCamera()
+			refreshSpectateButton()
+			return false
+		end
+		states.spectateKnife = true
+		spectateTarget = holder
+		if camera then
+			camera.CameraType = Enum.CameraType.Scriptable
+		end
+		refreshSpectateButton()
+		return true
+	else
+		states.spectateKnife = false
+		spectateTarget = nil
+		restoreLocalCamera()
+		refreshSpectateButton()
+		return false
+	end
+end
+
 -- Main tab buttons
 makeMenuButton(mainPage, "Xray", states.xray, function(on)
 	states.xray = on
@@ -611,6 +719,34 @@ makeMenuButton(mainPage, "Aiming", states.autoAim, function(on)
 		setMobileAimHolding(false)
 	end
 end)
+
+spectateBtn = Instance.new("TextButton")
+spectateBtn.Name = "SpectateKnifeButton"
+spectateBtn.Size = UDim2.new(1, 0, 0, 34)
+spectateBtn.ZIndex = 999999
+spectateBtn.Font = Enum.Font.GothamBold
+spectateBtn.TextSize = 13
+spectateBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+spectateBtn.AutoButtonColor = true
+spectateBtn.Parent = mainPage
+
+local spectateCorner = Instance.new("UICorner")
+spectateCorner.CornerRadius = UDim.new(0, 7)
+spectateCorner.Parent = spectateBtn
+
+spectateBtn.Activated:Connect(function()
+	if states.spectateKnife then
+		setSpectateKnife(false)
+	else
+		local ok = setSpectateKnife(true)
+		if not ok then
+			spectateBtn.Text = "No Knife Holder"
+			spectateBtn.BackgroundColor3 = Color3.fromRGB(140, 48, 48)
+			task.delay(1.2, refreshSpectateButton)
+		end
+	end
+end)
+refreshSpectateButton()
 
 makeMenuButton(mainPage, "Streaming", states.streamingDisabled, function(on, btn, refreshVisual)
 	states.streamingDisabled = on
@@ -738,7 +874,7 @@ local function refreshAllBillboardSizes()
 	end
 end
 
--- Visuals tab controls (aim mode + label visibility + damage settings + label size)
+-- Visuals tab controls (aim mode + aim range + label visibility + damage settings + label size)
 local aimModeBtn = Instance.new("TextButton")
 aimModeBtn.Size = UDim2.new(1, 0, 0, 34)
 aimModeBtn.ZIndex = 999999
@@ -768,6 +904,32 @@ aimModeBtn.Activated:Connect(function()
 	refreshAimModeButton()
 end)
 refreshAimModeButton()
+
+local aimRangeBtn = Instance.new("TextButton")
+aimRangeBtn.Size = UDim2.new(1, 0, 0, 34)
+aimRangeBtn.ZIndex = 999999
+aimRangeBtn.Font = Enum.Font.GothamBold
+aimRangeBtn.TextSize = 13
+aimRangeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimRangeBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
+aimRangeBtn.AutoButtonColor = true
+aimRangeBtn.Parent = visualsPage
+
+local aimRangeCorner = Instance.new("UICorner")
+aimRangeCorner.CornerRadius = UDim.new(0, 7)
+aimRangeCorner.Parent = aimRangeBtn
+
+local function refreshAimRangeButton()
+	local preset = AIM_DISTANCE_PRESETS[aimDistancePresetIndex]
+	CONFIG.AimMaxDistance = preset.distance
+	aimRangeBtn.Text = "Aim Range: " .. preset.label
+end
+
+aimRangeBtn.Activated:Connect(function()
+	aimDistancePresetIndex = (aimDistancePresetIndex % #AIM_DISTANCE_PRESETS) + 1
+	refreshAimRangeButton()
+end)
+refreshAimRangeButton()
 
 makeMenuButton(visualsPage, "Show Name", states.showName, function(on)
 	states.showName = on
@@ -850,26 +1012,6 @@ toggleBtn.Activated:Connect(function()
 	end
 	mainFrame.Visible = not mainFrame.Visible
 end)
-
-local function isInRound(player)
-	return player:GetAttribute(CONFIG.InRoundAttribute) == true
-end
-
-local function inventoryHasItem(player, itemName)
-	local inventory = player:FindFirstChild(CONFIG.InventoryFolderName)
-	if not inventory then
-		return false
-	end
-	return inventory:FindFirstChild(itemName) ~= nil
-end
-
-local function hasKnife(player)
-	return inventoryHasItem(player, CONFIG.KnifeItemName)
-end
-
-local function hasTaser(player)
-	return inventoryHasItem(player, CONFIG.TaserItemName)
-end
 
 local function getInventoryToolsText(player)
 	local inventory = player:FindFirstChild(CONFIG.InventoryFolderName)
@@ -1174,6 +1316,9 @@ local function hookPlayer(player)
 	end)
 
 	player.CharacterRemoving:Connect(function()
+		if spectateTarget == player then
+			setSpectateKnife(false)
+		end
 		cleanupPlayer(player)
 	end)
 end
@@ -1182,7 +1327,18 @@ for _, player in ipairs(Players:GetPlayers()) do
 	hookPlayer(player)
 end
 Players.PlayerAdded:Connect(hookPlayer)
-Players.PlayerRemoving:Connect(cleanupPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	if spectateTarget == player then
+		setSpectateKnife(false)
+	end
+	cleanupPlayer(player)
+end)
+
+localPlayer.CharacterAdded:Connect(function()
+	if not states.spectateKnife then
+		restoreLocalCamera()
+	end
+end)
 
 -- ==================== AUTO AIM LOGIC ====================
 local function hasLineOfSight(origin, targetPart, character)
@@ -1232,13 +1388,15 @@ local function findBestAimTarget()
 
 				if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
 					local dist = (root.Position - myRoot.Position).Magnitude
-					local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
-					if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
-						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
-						local score = screenDist + dist * 0.35
-						if score < bestScore then
-							bestScore = score
-							bestPart = targetPart
+					if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
+						local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+						if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
+							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
+							local score = screenDist + dist * 0.35
+							if score < bestScore then
+								bestScore = score
+								bestPart = targetPart
+							end
 						end
 					end
 				end
@@ -1249,7 +1407,51 @@ local function findBestAimTarget()
 	return bestPart
 end
 
+local function updateSpectateCamera(dt)
+	if not states.spectateKnife or not camera then
+		return
+	end
+
+	local target = spectateTarget
+	local valid = target
+		and target.Parent == Players
+		and isInRound(target)
+		and hasKnife(target)
+
+	local char = valid and target.Character or nil
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+	if not root or not hum or hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then
+		target = findKnifeHolder()
+		if not target then
+			setSpectateKnife(false)
+			return
+		end
+		spectateTarget = target
+		refreshSpectateButton()
+		char = target.Character
+		root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root then
+			return
+		end
+	end
+
+	camera.CameraType = Enum.CameraType.Scriptable
+	local focusPos = root.Position + Vector3.new(0, CONFIG.SpectateHeight, 0)
+	local backDir = -root.CFrame.LookVector
+	local camPos = focusPos + backDir * CONFIG.SpectateDistance
+	local desiredCFrame = CFrame.lookAt(camPos, focusPos)
+	local alpha = math.clamp(1 - math.exp(-CONFIG.SpectateSmoothness * 20 * dt), 0, 1)
+	camera.CFrame = camera.CFrame:Lerp(desiredCFrame, alpha)
+end
+
 local function updateAutoAim(dt)
+	if states.spectateKnife then
+		updateSpectateCamera(dt)
+		return
+	end
+
 	local aimActive = states.autoAim and (rightClickAimHolding or mobileAimHolding)
 	if not aimActive or not camera then
 		return
