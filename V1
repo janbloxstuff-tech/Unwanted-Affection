@@ -662,7 +662,7 @@ local function refreshSpectateButton()
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
-		spectateBtn.Text = "Spectate Knife: OFF"
+		spectateBtn.Text = "Spectating Stalker: OFF"
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
@@ -740,7 +740,7 @@ spectateBtn.Activated:Connect(function()
 	else
 		local ok = setSpectateKnife(true)
 		if not ok then
-			spectateBtn.Text = "No Knife Holder"
+			spectateBtn.Text = "No Stalker Available"
 			spectateBtn.BackgroundColor3 = Color3.fromRGB(140, 48, 48)
 			task.delay(1.2, refreshSpectateButton)
 		end
