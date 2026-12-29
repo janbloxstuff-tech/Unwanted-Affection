@@ -28,7 +28,7 @@ local CONFIG = {
 	HighlightOutlineTransparency = 0,
 
 	-- Attribute gate (case-sensitive)
-	InRoundAttribute = "InRound",               -- Must be true on Player attributes
+	InRoundAttribute = "InRound",               -- Used for target players; no longer blocks X-ray when false on localPlayer
 
 	-- Inventory detection settings
 	InventoryFolderName = "Inventory",
@@ -335,7 +335,7 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
--- ==================== MOBILE HOLD AUTO-AIM BUTTON ====================
+-- ==================== MOBILE HOLD AIMING BUTTON ====================
 local mobileAimHolding = false
 local rightClickAimHolding = false
 
@@ -348,10 +348,10 @@ aimHoldBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
 aimHoldBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 aimHoldBtn.Font = Enum.Font.GothamBold
 aimHoldBtn.TextSize = 14
-aimHoldBtn.Text = "Aim"
+aimHoldBtn.Text = "Aiming"
 aimHoldBtn.AutoButtonColor = false
 aimHoldBtn.Active = true
-aimHoldBtn.Visible = UserInputService.TouchEnabled
+aimHoldBtn.Visible = UserInputService.TouchEnabled and states.autoAim
 aimHoldBtn.Parent = xrayGui
 
 local aimHoldCorner = Instance.new("UICorner")
@@ -367,16 +367,60 @@ local function setMobileAimHolding(active)
 	mobileAimHolding = active
 	if active then
 		aimHoldBtn.BackgroundColor3 = Color3.fromRGB(46, 160, 88)
-		aimHoldBtn.Text = "Aiming"
+		aimHoldBtn.Text = "Aiming..."
 	else
 		aimHoldBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
-		aimHoldBtn.Text = "Aim"
+		aimHoldBtn.Text = "Aiming"
 	end
 end
 
+local aimDragging = false
+local aimDragMoved = false
+local aimDragStart = nil
+local aimStartPos = nil
+local aimDragInput = nil
+
 aimHoldBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		setMobileAimHolding(true)
+		aimDragging = true
+		aimDragMoved = false
+		aimDragStart = input.Position
+		aimStartPos = aimHoldBtn.Position
+
+		if states.autoAim then
+			setMobileAimHolding(true)
+		end
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				aimDragging = false
+				setMobileAimHolding(false)
+			end
+		end)
+	end
+end)
+
+aimHoldBtn.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		aimDragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == aimDragInput and aimDragging then
+		local delta = input.Position - aimDragStart
+		if delta.Magnitude > 5 then
+			aimDragMoved = true
+			if mobileAimHolding then
+				setMobileAimHolding(false)
+			end
+		end
+		aimHoldBtn.Position = UDim2.new(
+			aimStartPos.X.Scale,
+			aimStartPos.X.Offset + delta.X,
+			aimStartPos.Y.Scale,
+			aimStartPos.Y.Offset + delta.Y
+		)
 	end
 end)
 
@@ -544,8 +588,9 @@ makeMenuButton(mainPage, "Xray", states.xray, function(on)
 	states.xray = on
 end)
 
-makeMenuButton(mainPage, "AutoAim", states.autoAim, function(on)
+makeMenuButton(mainPage, "Aiming", states.autoAim, function(on)
 	states.autoAim = on
+	aimHoldBtn.Visible = UserInputService.TouchEnabled and on
 	if not on then
 		setMobileAimHolding(false)
 	end
@@ -1182,7 +1227,6 @@ RunService:BindToRenderStep("UnwantedAffectionAutoAim", Enum.RenderPriority.Came
 RunService.RenderStepped:Connect(function()
 	local myChar = localPlayer.Character
 	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	local selfInRound = isInRound(localPlayer)
 
 	for player, entry in pairs(tracked) do
 		local char = player.Character
@@ -1190,7 +1234,6 @@ RunService.RenderStepped:Connect(function()
 		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 
 		local allowed = states.xray
-			and selfInRound
 			and isInRound(player)
 			and root ~= nil
 			and humanoid ~= nil
