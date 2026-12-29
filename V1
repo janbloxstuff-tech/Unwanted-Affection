@@ -36,7 +36,7 @@ local CONFIG = {
 	TaserItemName = "Taser",
 
 	-- Auto aim config
-	AimMaxDistance = 250,                       -- Max target distance in studs (0 = unlimited)
+	AimMaxDistance = 0,                         -- 0 = INFINITE target distance
 	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant snap)
 	AimTargetPart = "Head",                     -- "Head" or "HumanoidRootPart"
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
@@ -1186,15 +1186,13 @@ local function findBestAimTarget()
 
 				if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
 					local dist = (root.Position - myRoot.Position).Magnitude
-					if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
-						local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
-						if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
-							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
-							local score = screenDist + dist * 0.35
-							if score < bestScore then
-								bestScore = score
-								bestPart = targetPart
-							end
+					local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+					if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
+						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
+						local score = screenDist + dist * 0.35
+						if score < bestScore then
+							bestScore = score
+							bestPart = targetPart
 						end
 					end
 				end
