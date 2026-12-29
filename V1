@@ -24,7 +24,7 @@ local CONFIG = {
 
 	-- Highlight settings (1 = no fill, 0 = outline only)
 	HighlightEnabled = true,
-	HighlightFillTransparency = 1,
+	HighlightFillTransparency = 0.75,           -- Slight fill helps readability if outline is clipped
 	HighlightOutlineTransparency = 0,
 
 	-- Attribute gate (case-sensitive)
@@ -82,10 +82,10 @@ local DAMAGE_COLOR_PRESETS = {
 
 -- Presets for changing CONFIG.LabelScale from the Visuals tab
 local LABEL_SIZE_PRESETS = {
-	{ name = "Small", scale = 0.75 },
-	{ name = "Normal", scale = 1.0 },
-	{ name = "Large", scale = 1.35 },
-	{ name = "Huge", scale = 1.75 },
+	{ name = "Small", scale = 1 },
+	{ name = "Normal", scale = 1.5 },
+	{ name = "Large", scale = 3 },
+	{ name = "Huge", scale = 5 },
 }
 
 local damagePresetIndex = 1
@@ -95,6 +95,7 @@ local labelSizePresetIndex = 2
 local states = {
 	xray = true,
 	autoAim = true,
+	aimTapMode = false, -- false = Hold, true = Tap toggle
 	streamingDisabled = false,
 	noFog = false,
 	fullBright = false,
@@ -257,7 +258,7 @@ task.spawn(function()
 	end
 end)
 
--- Create or reuse XrayGui
+-- Create or reuse XrayGui + dedicated Highlight folder in Workspace
 local xrayGui = playerGui:FindFirstChild("XrayGui")
 if xrayGui then
 	xrayGui:Destroy()
@@ -269,6 +270,14 @@ xrayGui.IgnoreGuiInset = true
 xrayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 xrayGui.DisplayOrder = 999999
 xrayGui.Parent = playerGui
+
+local highlightFolder = Workspace:FindFirstChild("UnwantedAffectionHighlights")
+if highlightFolder then
+	highlightFolder:Destroy()
+end
+highlightFolder = Instance.new("Folder")
+highlightFolder.Name = "UnwantedAffectionHighlights"
+highlightFolder.Parent = Workspace
 
 -- ==================== DRAGGABLE TOGGLE BUTTON ====================
 local toggleBtn = Instance.new("TextButton")
@@ -335,7 +344,7 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
--- ==================== MOBILE HOLD AIMING BUTTON ====================
+-- ==================== MOBILE HOLD / TAP AIMING BUTTON ====================
 local mobileAimHolding = false
 local rightClickAimHolding = false
 
@@ -367,7 +376,7 @@ local function setMobileAimHolding(active)
 	mobileAimHolding = active
 	if active then
 		aimHoldBtn.BackgroundColor3 = Color3.fromRGB(46, 160, 88)
-		aimHoldBtn.Text = "Aiming..."
+		aimHoldBtn.Text = states.aimTapMode and "Aim: ON" or "Aiming..."
 	else
 		aimHoldBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
 		aimHoldBtn.Text = "Aiming"
@@ -387,14 +396,19 @@ aimHoldBtn.InputBegan:Connect(function(input)
 		aimDragStart = input.Position
 		aimStartPos = aimHoldBtn.Position
 
-		if states.autoAim then
+		if states.autoAim and not states.aimTapMode then
 			setMobileAimHolding(true)
 		end
 
 		input.Changed:Connect(function()
 			if input.UserInputState == Enum.UserInputState.End then
+				local wasDragged = aimDragMoved
 				aimDragging = false
-				setMobileAimHolding(false)
+				if states.autoAim and states.aimTapMode and not wasDragged then
+					setMobileAimHolding(not mobileAimHolding)
+				elseif not states.aimTapMode then
+					setMobileAimHolding(false)
+				end
 			end
 		end)
 	end
@@ -411,7 +425,7 @@ UserInputService.InputChanged:Connect(function(input)
 		local delta = input.Position - aimDragStart
 		if delta.Magnitude > 5 then
 			aimDragMoved = true
-			if mobileAimHolding then
+			if not states.aimTapMode and mobileAimHolding then
 				setMobileAimHolding(false)
 			end
 		end
@@ -426,7 +440,9 @@ end)
 
 aimHoldBtn.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		setMobileAimHolding(false)
+		if not states.aimTapMode then
+			setMobileAimHolding(false)
+		end
 	end
 end)
 
@@ -722,7 +738,37 @@ local function refreshAllBillboardSizes()
 	end
 end
 
--- Visuals tab controls (label visibility + damage settings + label size)
+-- Visuals tab controls (aim mode + label visibility + damage settings + label size)
+local aimModeBtn = Instance.new("TextButton")
+aimModeBtn.Size = UDim2.new(1, 0, 0, 34)
+aimModeBtn.ZIndex = 999999
+aimModeBtn.Font = Enum.Font.GothamBold
+aimModeBtn.TextSize = 13
+aimModeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimModeBtn.AutoButtonColor = true
+aimModeBtn.Parent = visualsPage
+
+local aimModeCorner = Instance.new("UICorner")
+aimModeCorner.CornerRadius = UDim.new(0, 7)
+aimModeCorner.Parent = aimModeBtn
+
+local function refreshAimModeButton()
+	if states.aimTapMode then
+		aimModeBtn.Text = "Aim Mode: TAP"
+		aimModeBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
+	else
+		aimModeBtn.Text = "Aim Mode: HOLD"
+		aimModeBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
+	end
+end
+
+aimModeBtn.Activated:Connect(function()
+	states.aimTapMode = not states.aimTapMode
+	setMobileAimHolding(false)
+	refreshAimModeButton()
+end)
+refreshAimModeButton()
+
 makeMenuButton(visualsPage, "Show Name", states.showName, function(on)
 	states.showName = on
 end)
@@ -1028,7 +1074,7 @@ local function createBillboard(player, character)
 	highlight.FillTransparency = CONFIG.HighlightFillTransparency
 	highlight.OutlineTransparency = CONFIG.HighlightOutlineTransparency
 	highlight.Enabled = false
-	highlight.Parent = xrayGui
+	highlight.Parent = highlightFolder
 
 	local layout = Instance.new("UIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -1258,6 +1304,10 @@ RunService.RenderStepped:Connect(function()
 				entry.distLabel.Visible = states.showDistance
 				entry.toolLabel.Visible = states.showTool
 				if entry.highlight then
+					if entry.highlight.Adornee ~= char then
+						entry.highlight.Adornee = char
+					end
+					entry.highlight.Parent = highlightFolder
 					entry.highlight.Enabled = CONFIG.HighlightEnabled
 				end
 				setHumanoidNameHidden(humanoid, true)
