@@ -34,7 +34,6 @@ local CONFIG = {
 	InventoryFolderName = "Inventory",
 	KnifeItemName = "Knife",
 	TaserItemName = "Taser",
-	KeepKnifeColorOnSwap = true,                -- Keeps KnifeColor if a player's knife temporarily leaves Inventory
 
 	-- Auto aim config
 	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
@@ -43,6 +42,7 @@ local CONFIG = {
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
 	-- Spectate config
+	SpectateKey = Enum.KeyCode.E,
 	SpectateDistance = 9,
 	SpectateHeight = 3,
 	SpectateSmoothness = 0.25,
@@ -617,8 +617,6 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 end
 
 -- ==================== SPECTATE KNIFE LOGIC ====================
-local stickyKnifePlayers = {}
-
 local function isInRound(player)
 	return player:GetAttribute(CONFIG.InRoundAttribute) == true
 end
@@ -635,7 +633,7 @@ local function inventoryHasItem(player, itemName)
 	return inventory:FindFirstChild(itemName) ~= nil
 end
 
-local function hasKnifeNow(player)
+local function hasKnife(player)
 	if folderHasItem(player:FindFirstChild(CONFIG.InventoryFolderName), CONFIG.KnifeItemName) then
 		return true
 	end
@@ -643,19 +641,6 @@ local function hasKnifeNow(player)
 		return true
 	end
 	if folderHasItem(player.Character, CONFIG.KnifeItemName) then
-		return true
-	end
-	return false
-end
-
-local function hasKnife(player)
-	if hasKnifeNow(player) then
-		if CONFIG.KeepKnifeColorOnSwap then
-			stickyKnifePlayers[player] = true
-		end
-		return true
-	end
-	if CONFIG.KeepKnifeColorOnSwap and stickyKnifePlayers[player] then
 		return true
 	end
 	return false
@@ -691,7 +676,7 @@ local function refreshSpectateButton()
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
-		spectateBtn.Text = "Spectating Stalker: OFF"
+		spectateBtn.Text = "Spectating Stalker: OFF (E)"
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
@@ -736,6 +721,29 @@ local function setSpectateKnife(enabled)
 	end
 end
 
+local function toggleSpectateKnife()
+	if states.spectateKnife then
+		setSpectateKnife(false)
+		return true
+	end
+	local ok = setSpectateKnife(true)
+	if not ok and spectateBtn then
+		spectateBtn.Text = "No Stalker Available"
+		spectateBtn.BackgroundColor3 = Color3.fromRGB(140, 48, 48)
+		task.delay(1.2, refreshSpectateButton)
+	end
+	return ok
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == CONFIG.SpectateKey then
+		toggleSpectateKnife()
+	end
+end)
+
 -- Main tab buttons
 makeMenuButton(mainPage, "Xray", states.xray, function(on)
 	states.xray = on
@@ -764,16 +772,7 @@ spectateCorner.CornerRadius = UDim.new(0, 7)
 spectateCorner.Parent = spectateBtn
 
 spectateBtn.Activated:Connect(function()
-	if states.spectateKnife then
-		setSpectateKnife(false)
-	else
-		local ok = setSpectateKnife(true)
-		if not ok then
-			spectateBtn.Text = "No Stalker Available"
-			spectateBtn.BackgroundColor3 = Color3.fromRGB(140, 48, 48)
-			task.delay(1.2, refreshSpectateButton)
-		end
-	end
+	toggleSpectateKnife()
 end)
 refreshSpectateButton()
 
@@ -1325,9 +1324,6 @@ local function createBillboard(player, character)
 	table.insert(entry.connections, humanoid.HealthChanged:Connect(updateHealthState))
 	table.insert(entry.connections, humanoid.Died:Connect(updateHealthState))
 	table.insert(entry.connections, player:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
-		if not isInRound(player) then
-			stickyKnifePlayers[player] = nil
-		end
 		refreshPlayerInventoryInfo(entry, player)
 	end))
 
@@ -1362,7 +1358,6 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(function(player)
-	stickyKnifePlayers[player] = nil
 	if spectateTarget == player then
 		setSpectateKnife(false)
 	end
@@ -1408,30 +1403,27 @@ local function findBestAimTarget()
 		return nil
 	end
 
-	local selfHasKnife = hasKnife(localPlayer)
 	local viewportCenter = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 	local bestPart = nil
 	local bestScore = math.huge
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= localPlayer and isInRound(player) then
-			if selfHasKnife or hasKnife(player) then
-				local char = player.Character
-				local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
+		if player ~= localPlayer and isInRound(player) and hasKnife(player) then
+			local char = player.Character
+			local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
 
-				if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
-					local dist = (root.Position - myRoot.Position).Magnitude
-					if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
-						local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
-						if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
-							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
-							local score = screenDist + dist * 0.35
-							if score < bestScore then
-								bestScore = score
-								bestPart = targetPart
-							end
+			if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
+				local dist = (root.Position - myRoot.Position).Magnitude
+				if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
+					local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+					if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
+						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
+						local score = screenDist + dist * 0.35
+						if score < bestScore then
+							bestScore = score
+							bestPart = targetPart
 						end
 					end
 				end
