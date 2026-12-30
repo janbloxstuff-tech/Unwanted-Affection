@@ -18,7 +18,7 @@ end)
 local CONFIG = {
 	-- Base label & highlight colors
 	LabelColor = Color3.fromRGB(0, 255, 100),   -- Green for players without "Knife" or "Taser"
-	KnifeColor = Color3.fromRGB(255, 50, 50),   -- Red for players with "Knife" in Inventory
+	KnifeColor = Color3.fromRGB(255, 50, 50),   -- Red for players with "Knife"
 	TaserColor = Color3.fromRGB(45, 130, 255),  -- Blue for players with "Taser" in Inventory
 	DeadColor = Color3.fromRGB(130, 130, 130),  -- Grey when dead
 
@@ -34,6 +34,7 @@ local CONFIG = {
 	InventoryFolderName = "Inventory",
 	KnifeItemName = "Knife",
 	TaserItemName = "Taser",
+	KeepKnifeColorOnSwap = true,                -- Keeps KnifeColor if a player's knife temporarily leaves Inventory
 
 	-- Auto aim config
 	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
@@ -616,8 +617,14 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 end
 
 -- ==================== SPECTATE KNIFE LOGIC ====================
+local stickyKnifePlayers = {}
+
 local function isInRound(player)
 	return player:GetAttribute(CONFIG.InRoundAttribute) == true
+end
+
+local function folderHasItem(container, itemName)
+	return container ~= nil and itemName ~= nil and container:FindFirstChild(itemName) ~= nil
 end
 
 local function inventoryHasItem(player, itemName)
@@ -628,8 +635,30 @@ local function inventoryHasItem(player, itemName)
 	return inventory:FindFirstChild(itemName) ~= nil
 end
 
+local function hasKnifeNow(player)
+	if folderHasItem(player:FindFirstChild(CONFIG.InventoryFolderName), CONFIG.KnifeItemName) then
+		return true
+	end
+	if folderHasItem(player:FindFirstChild("Backpack"), CONFIG.KnifeItemName) then
+		return true
+	end
+	if folderHasItem(player.Character, CONFIG.KnifeItemName) then
+		return true
+	end
+	return false
+end
+
 local function hasKnife(player)
-	return inventoryHasItem(player, CONFIG.KnifeItemName)
+	if hasKnifeNow(player) then
+		if CONFIG.KeepKnifeColorOnSwap then
+			stickyKnifePlayers[player] = true
+		end
+		return true
+	end
+	if CONFIG.KeepKnifeColorOnSwap and stickyKnifePlayers[player] then
+		return true
+	end
+	return false
 end
 
 local function hasTaser(player)
@@ -1162,30 +1191,32 @@ local function bindInventoryListeners(entry, player)
 	end
 	table.clear(entry.invConnections)
 
-	local function hookInventoryFolder(folder)
-		table.insert(entry.invConnections, folder.ChildAdded:Connect(function()
+	local function hookContainer(container)
+		if not container then
+			return
+		end
+		table.insert(entry.invConnections, container.ChildAdded:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
-		table.insert(entry.invConnections, folder.ChildRemoved:Connect(function()
+		table.insert(entry.invConnections, container.ChildRemoved:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
-		refreshPlayerInventoryInfo(entry, player)
 	end
 
 	local existingInv = player:FindFirstChild(CONFIG.InventoryFolderName)
-	if existingInv then
-		hookInventoryFolder(existingInv)
-	else
-		refreshPlayerInventoryInfo(entry, player)
-	end
+	hookContainer(existingInv)
+	hookContainer(player:FindFirstChild("Backpack"))
+	hookContainer(player.Character)
+	refreshPlayerInventoryInfo(entry, player)
 
 	table.insert(entry.invConnections, player.ChildAdded:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName then
-			hookInventoryFolder(child)
+		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
+			hookContainer(child)
+			refreshPlayerInventoryInfo(entry, player)
 		end
 	end))
 	table.insert(entry.invConnections, player.ChildRemoved:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName then
+		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
 			refreshPlayerInventoryInfo(entry, player)
 		end
 	end))
@@ -1294,6 +1325,9 @@ local function createBillboard(player, character)
 	table.insert(entry.connections, humanoid.HealthChanged:Connect(updateHealthState))
 	table.insert(entry.connections, humanoid.Died:Connect(updateHealthState))
 	table.insert(entry.connections, player:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+		if not isInRound(player) then
+			stickyKnifePlayers[player] = nil
+		end
 		refreshPlayerInventoryInfo(entry, player)
 	end))
 
@@ -1328,6 +1362,7 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(function(player)
+	stickyKnifePlayers[player] = nil
 	if spectateTarget == player then
 		setSpectateKnife(false)
 	end
