@@ -18,7 +18,7 @@ end)
 local CONFIG = {
 	-- Base label & highlight colors
 	LabelColor = Color3.fromRGB(0, 255, 100),   -- Green for players without "Knife" or "Taser"
-	KnifeColor = Color3.fromRGB(255, 50, 50),   -- Red for players with "Knife"
+	KnifeColor = Color3.fromRGB(255, 50, 50),   -- Red for Stalker (latched once seen with "Knife")
 	TaserColor = Color3.fromRGB(45, 130, 255),  -- Blue for players with "Taser" in Inventory
 	DeadColor = Color3.fromRGB(130, 130, 130),  -- Grey when dead
 
@@ -37,7 +37,7 @@ local CONFIG = {
 
 	-- Auto aim config
 	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
-	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant snap)
+	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant / direct snap)
 	AimTargetPart = "Head",                     -- "Head" or "HumanoidRootPart"
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
@@ -103,9 +103,18 @@ local AIM_DISTANCE_PRESETS = {
 	{ label = "1000 studs", distance = 1000 },
 }
 
+-- Presets for changing CONFIG.AimSmoothness (1.0 = direct / instant snap)
+local AIM_SPEED_PRESETS = {
+	{ name = "Soft", smoothness = 0.15 },
+	{ name = "Medium", smoothness = 0.35 },
+	{ name = "Fast", smoothness = 0.7 },
+	{ name = "Direct", smoothness = 1.0 },
+}
+
 local damagePresetIndex = 1
 local labelSizePresetIndex = 2
 local aimDistancePresetIndex = 1
+local aimSpeedPresetIndex = 2
 
 -- Feature states (StreamingEnabled: false = disabled)
 local states = {
@@ -616,13 +625,11 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 	return btn
 end
 
--- ==================== SPECTATE KNIFE LOGIC ====================
+-- ==================== SPECTATE & STALKER LATCH LOGIC ====================
+local stalkerPlayers = {} -- Latched once seen with Knife in Inventory while InRound
+
 local function isInRound(player)
 	return player:GetAttribute(CONFIG.InRoundAttribute) == true
-end
-
-local function folderHasItem(container, itemName)
-	return container ~= nil and itemName ~= nil and container:FindFirstChild(itemName) ~= nil
 end
 
 local function inventoryHasItem(player, itemName)
@@ -633,17 +640,24 @@ local function inventoryHasItem(player, itemName)
 	return inventory:FindFirstChild(itemName) ~= nil
 end
 
-local function hasKnife(player)
-	if folderHasItem(player:FindFirstChild(CONFIG.InventoryFolderName), CONFIG.KnifeItemName) then
+local function hasKnifeInInventory(player)
+	return inventoryHasItem(player, CONFIG.KnifeItemName)
+end
+
+local function syncStalkerLatch(player)
+	if not isInRound(player) then
+		stalkerPlayers[player] = nil
+		return false
+	end
+	if hasKnifeInInventory(player) then
+		stalkerPlayers[player] = true
 		return true
 	end
-	if folderHasItem(player:FindFirstChild("Backpack"), CONFIG.KnifeItemName) then
-		return true
-	end
-	if folderHasItem(player.Character, CONFIG.KnifeItemName) then
-		return true
-	end
-	return false
+	return stalkerPlayers[player] == true
+end
+
+local function isStalker(player)
+	return syncStalkerLatch(player)
 end
 
 local function hasTaser(player)
@@ -672,7 +686,7 @@ local function refreshSpectateButton()
 		return
 	end
 	if states.spectateKnife then
-		local label = spectateTarget and spectateTarget.DisplayName or "Knife"
+		local label = spectateTarget and spectateTarget.DisplayName or "Stalker"
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
@@ -683,7 +697,7 @@ end
 
 local function findKnifeHolder()
 	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= localPlayer and isInRound(player) and hasKnife(player) then
+		if player ~= localPlayer and isInRound(player) and isStalker(player) then
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -902,7 +916,35 @@ local function refreshAllBillboardSizes()
 	end
 end
 
--- Visuals tab controls (aim mode + aim range + label visibility + damage settings + label size)
+-- Visuals tab controls (aim speed + aim mode + aim range + label visibility + damage settings + label size)
+local aimSpeedBtn = Instance.new("TextButton")
+aimSpeedBtn.Size = UDim2.new(1, 0, 0, 34)
+aimSpeedBtn.ZIndex = 999999
+aimSpeedBtn.Font = Enum.Font.GothamBold
+aimSpeedBtn.TextSize = 13
+aimSpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimSpeedBtn.AutoButtonColor = true
+aimSpeedBtn.Parent = visualsPage
+
+local aimSpeedCorner = Instance.new("UICorner")
+aimSpeedCorner.CornerRadius = UDim.new(0, 7)
+aimSpeedCorner.Parent = aimSpeedBtn
+
+local function refreshAimSpeedButton()
+	local preset = AIM_SPEED_PRESETS[aimSpeedPresetIndex]
+	CONFIG.AimSmoothness = preset.smoothness
+	aimSpeedBtn.Text = string.format("Aim Speed: %s (%.2f)", preset.name, preset.smoothness)
+	aimSpeedBtn.BackgroundColor3 = (preset.smoothness >= 1.0)
+		and Color3.fromRGB(195, 110, 35)
+		or Color3.fromRGB(52, 56, 68)
+end
+
+aimSpeedBtn.Activated:Connect(function()
+	aimSpeedPresetIndex = (aimSpeedPresetIndex % #AIM_SPEED_PRESETS) + 1
+	refreshAimSpeedButton()
+end)
+refreshAimSpeedButton()
+
 local aimModeBtn = Instance.new("TextButton")
 aimModeBtn.Size = UDim2.new(1, 0, 0, 34)
 aimModeBtn.ZIndex = 999999
@@ -1059,7 +1101,7 @@ local function getInventoryToolsText(player)
 end
 
 local function getBaseColorForPlayer(player)
-	if hasKnife(player) then
+	if isStalker(player) then
 		return CONFIG.KnifeColor
 	end
 	if hasTaser(player) then
@@ -1169,6 +1211,7 @@ end
 
 local function refreshPlayerInventoryInfo(entry, player)
 	entry.toolLabel.Text = getInventoryToolsText(player)
+	syncStalkerLatch(player)
 
 	if entry.isDead then
 		applyBaseColor(entry, CONFIG.DeadColor)
@@ -1190,32 +1233,30 @@ local function bindInventoryListeners(entry, player)
 	end
 	table.clear(entry.invConnections)
 
-	local function hookContainer(container)
-		if not container then
-			return
-		end
-		table.insert(entry.invConnections, container.ChildAdded:Connect(function()
+	local function hookInventoryFolder(folder)
+		table.insert(entry.invConnections, folder.ChildAdded:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
-		table.insert(entry.invConnections, container.ChildRemoved:Connect(function()
+		table.insert(entry.invConnections, folder.ChildRemoved:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
+		refreshPlayerInventoryInfo(entry, player)
 	end
 
 	local existingInv = player:FindFirstChild(CONFIG.InventoryFolderName)
-	hookContainer(existingInv)
-	hookContainer(player:FindFirstChild("Backpack"))
-	hookContainer(player.Character)
-	refreshPlayerInventoryInfo(entry, player)
+	if existingInv then
+		hookInventoryFolder(existingInv)
+	else
+		refreshPlayerInventoryInfo(entry, player)
+	end
 
 	table.insert(entry.invConnections, player.ChildAdded:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
-			hookContainer(child)
-			refreshPlayerInventoryInfo(entry, player)
+		if child.Name == CONFIG.InventoryFolderName then
+			hookInventoryFolder(child)
 		end
 	end))
 	table.insert(entry.invConnections, player.ChildRemoved:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
+		if child.Name == CONFIG.InventoryFolderName then
 			refreshPlayerInventoryInfo(entry, player)
 		end
 	end))
@@ -1324,6 +1365,7 @@ local function createBillboard(player, character)
 	table.insert(entry.connections, humanoid.HealthChanged:Connect(updateHealthState))
 	table.insert(entry.connections, humanoid.Died:Connect(updateHealthState))
 	table.insert(entry.connections, player:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+		syncStalkerLatch(player)
 		refreshPlayerInventoryInfo(entry, player)
 	end))
 
@@ -1358,10 +1400,15 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(function(player)
+	stalkerPlayers[player] = nil
 	if spectateTarget == player then
 		setSpectateKnife(false)
 	end
 	cleanupPlayer(player)
+end)
+
+localPlayer:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+	syncStalkerLatch(localPlayer)
 end)
 
 localPlayer.CharacterAdded:Connect(function()
@@ -1403,27 +1450,30 @@ local function findBestAimTarget()
 		return nil
 	end
 
+	local localIsStalker = isStalker(localPlayer)
 	local viewportCenter = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 	local bestPart = nil
 	local bestScore = math.huge
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= localPlayer and isInRound(player) and hasKnife(player) then
-			local char = player.Character
-			local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
+		if player ~= localPlayer and isInRound(player) then
+			if localIsStalker or isStalker(player) then
+				local char = player.Character
+				local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
 
-			if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
-				local dist = (root.Position - myRoot.Position).Magnitude
-				if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
-					local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
-					if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
-						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
-						local score = screenDist + dist * 0.35
-						if score < bestScore then
-							bestScore = score
-							bestPart = targetPart
+				if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
+					local dist = (root.Position - myRoot.Position).Magnitude
+					if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
+						local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+						if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
+							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
+							local score = screenDist + dist * 0.35
+							if score < bestScore then
+								bestScore = score
+								bestPart = targetPart
+							end
 						end
 					end
 				end
@@ -1443,7 +1493,7 @@ local function updateSpectateCamera(dt)
 	local valid = target
 		and target.Parent == Players
 		and isInRound(target)
-		and hasKnife(target)
+		and isStalker(target)
 
 	local char = valid and target.Character or nil
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1491,8 +1541,12 @@ local function updateAutoAim(dt)
 
 	local camPos = camera.CFrame.Position
 	local desiredCFrame = CFrame.lookAt(camPos, targetPart.Position)
-	local alpha = math.clamp(1 - math.exp(-CONFIG.AimSmoothness * 20 * dt), 0, 1)
-	camera.CFrame = camera.CFrame:Lerp(desiredCFrame, alpha)
+	if CONFIG.AimSmoothness >= 1.0 then
+		camera.CFrame = desiredCFrame
+	else
+		local alpha = math.clamp(1 - math.exp(-CONFIG.AimSmoothness * 20 * dt), 0, 1)
+		camera.CFrame = camera.CFrame:Lerp(desiredCFrame, alpha)
+	end
 end
 
 RunService:BindToRenderStep("UnwantedAffectionAutoAim", Enum.RenderPriority.Camera.Value + 1, updateAutoAim)
