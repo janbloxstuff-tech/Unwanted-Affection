@@ -42,7 +42,7 @@ local CONFIG = {
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
 	-- Spectate config
-	SpectateKey = Enum.KeyCode.Q,
+	SpectateKey = Enum.KeyCode.T,
 	SpectateDistance = 9,
 	SpectateHeight = 3,
 	SpectateSmoothness = 0.25,
