@@ -42,7 +42,7 @@ local CONFIG = {
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
 	-- Spectate config
-	SpectateKey = Enum.KeyCode.E,
+	SpectateKey = Enum.KeyCode.Q,
 	SpectateDistance = 9,
 	SpectateHeight = 3,
 	SpectateSmoothness = 0.25,
@@ -690,7 +690,7 @@ local function refreshSpectateButton()
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
-		spectateBtn.Text = "Spectating Stalker: OFF (E)"
+		spectateBtn.Text = "Spectating Stalker: OFF (T)"
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
