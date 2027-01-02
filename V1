@@ -31,6 +31,7 @@ local CONFIG = {
 	InRoundAttribute = "InRound",               -- Used for target players; no longer blocks X-ray when false on localPlayer
 
 	-- Inventory detection settings
+	PrivateDataFolderName = "PrivateData",
 	InventoryFolderName = "Inventory",
 	KnifeItemName = "Knife",
 	TaserItemName = "Taser",
@@ -42,7 +43,7 @@ local CONFIG = {
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
 	-- Spectate config
-	SpectateKey = Enum.KeyCode.T,
+	SpectateKey = Enum.KeyCode.E,
 	SpectateDistance = 9,
 	SpectateHeight = 3,
 	SpectateSmoothness = 0.25,
@@ -625,23 +626,55 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 	return btn
 end
 
--- ==================== SPECTATE & STALKER LATCH LOGIC ====================
-local stalkerPlayers = {} -- Latched once seen with Knife in Inventory while InRound
+-- ==================== PRIVATE DATA & STALKER LATCH LOGIC ====================
+local stalkerPlayers = {} -- Latched once seen with Knife while InRound
 
-local function isInRound(player)
-	return player:GetAttribute(CONFIG.InRoundAttribute) == true
+local function getPrivateData(player)
+	local gui = player:FindFirstChild("PlayerGui")
+	if not gui then
+		return nil
+	end
+	return gui:FindFirstChild(CONFIG.PrivateDataFolderName)
 end
 
-local function inventoryHasItem(player, itemName)
-	local inventory = player:FindFirstChild(CONFIG.InventoryFolderName)
-	if not inventory then
-		return false
+local function getInventoryFolder(player)
+	local privateData = getPrivateData(player)
+	if privateData then
+		local inv = privateData:FindFirstChild(CONFIG.InventoryFolderName)
+		if inv then
+			return inv
+		end
 	end
-	return inventory:FindFirstChild(itemName) ~= nil
+	return player:FindFirstChild(CONFIG.InventoryFolderName)
+end
+
+local function isInRound(player)
+	local attr = player:GetAttribute(CONFIG.InRoundAttribute)
+	if attr ~= nil then
+		return attr == true
+	end
+	local privateData = getPrivateData(player)
+	if privateData then
+		return privateData:GetAttribute(CONFIG.InRoundAttribute) == true
+	end
+	return false
+end
+
+local function containerHasItem(container, itemName)
+	return container ~= nil and itemName ~= nil and container:FindFirstChild(itemName) ~= nil
 end
 
 local function hasKnifeInInventory(player)
-	return inventoryHasItem(player, CONFIG.KnifeItemName)
+	if containerHasItem(getInventoryFolder(player), CONFIG.KnifeItemName) then
+		return true
+	end
+	if containerHasItem(player:FindFirstChild("Backpack"), CONFIG.KnifeItemName) then
+		return true
+	end
+	if containerHasItem(player.Character, CONFIG.KnifeItemName) then
+		return true
+	end
+	return false
 end
 
 local function syncStalkerLatch(player)
@@ -661,7 +694,16 @@ local function isStalker(player)
 end
 
 local function hasTaser(player)
-	return inventoryHasItem(player, CONFIG.TaserItemName)
+	if containerHasItem(getInventoryFolder(player), CONFIG.TaserItemName) then
+		return true
+	end
+	if containerHasItem(player:FindFirstChild("Backpack"), CONFIG.TaserItemName) then
+		return true
+	end
+	if containerHasItem(player.Character, CONFIG.TaserItemName) then
+		return true
+	end
+	return false
 end
 
 local spectateBtn
@@ -690,7 +732,7 @@ local function refreshSpectateButton()
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
-		spectateBtn.Text = "Spectating Stalker: OFF (T)"
+		spectateBtn.Text = "Spectating Stalker: OFF (E)"
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
@@ -1084,7 +1126,7 @@ toggleBtn.Activated:Connect(function()
 end)
 
 local function getInventoryToolsText(player)
-	local inventory = player:FindFirstChild(CONFIG.InventoryFolderName)
+	local inventory = getInventoryFolder(player)
 	if not inventory then
 		return "Tool: None"
 	end
@@ -1233,30 +1275,64 @@ local function bindInventoryListeners(entry, player)
 	end
 	table.clear(entry.invConnections)
 
-	local function hookInventoryFolder(folder)
-		table.insert(entry.invConnections, folder.ChildAdded:Connect(function()
+	local function hookContainer(container)
+		if not container then
+			return
+		end
+		table.insert(entry.invConnections, container.ChildAdded:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
-		table.insert(entry.invConnections, folder.ChildRemoved:Connect(function()
+		table.insert(entry.invConnections, container.ChildRemoved:Connect(function()
 			refreshPlayerInventoryInfo(entry, player)
 		end))
-		refreshPlayerInventoryInfo(entry, player)
 	end
 
-	local existingInv = player:FindFirstChild(CONFIG.InventoryFolderName)
-	if existingInv then
-		hookInventoryFolder(existingInv)
-	else
-		refreshPlayerInventoryInfo(entry, player)
+	local function hookPrivateData(privateData)
+		if not privateData then
+			return
+		end
+		hookContainer(privateData:FindFirstChild(CONFIG.InventoryFolderName))
+		table.insert(entry.invConnections, privateData.ChildAdded:Connect(function(child)
+			if child.Name == CONFIG.InventoryFolderName then
+				hookContainer(child)
+				refreshPlayerInventoryInfo(entry, player)
+			end
+		end))
+		table.insert(entry.invConnections, privateData.ChildRemoved:Connect(function(child)
+			if child.Name == CONFIG.InventoryFolderName then
+				refreshPlayerInventoryInfo(entry, player)
+			end
+		end))
+		table.insert(entry.invConnections, privateData:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+			syncStalkerLatch(player)
+			refreshPlayerInventoryInfo(entry, player)
+		end))
+	end
+
+	hookPrivateData(getPrivateData(player))
+	hookContainer(player:FindFirstChild(CONFIG.InventoryFolderName))
+	hookContainer(player:FindFirstChild("Backpack"))
+	hookContainer(player.Character)
+	refreshPlayerInventoryInfo(entry, player)
+
+	local gui = player:FindFirstChild("PlayerGui")
+	if gui then
+		table.insert(entry.invConnections, gui.ChildAdded:Connect(function(child)
+			if child.Name == CONFIG.PrivateDataFolderName then
+				hookPrivateData(child)
+				refreshPlayerInventoryInfo(entry, player)
+			end
+		end))
 	end
 
 	table.insert(entry.invConnections, player.ChildAdded:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName then
-			hookInventoryFolder(child)
+		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
+			hookContainer(child)
+			refreshPlayerInventoryInfo(entry, player)
 		end
 	end))
 	table.insert(entry.invConnections, player.ChildRemoved:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName then
+		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
 			refreshPlayerInventoryInfo(entry, player)
 		end
 	end))
@@ -1410,6 +1486,13 @@ end)
 localPlayer:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
 	syncStalkerLatch(localPlayer)
 end)
+
+local localPrivateData = getPrivateData(localPlayer)
+if localPrivateData then
+	localPrivateData:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+		syncStalkerLatch(localPlayer)
+	end)
+end
 
 localPlayer.CharacterAdded:Connect(function()
 	if not states.spectateKnife then
