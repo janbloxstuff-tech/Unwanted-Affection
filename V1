@@ -27,6 +27,7 @@ local CONFIG = {
 	PickupsColor = Color3.fromRGB(255, 190, 45),
 	EmergencyWeaponsColor = Color3.fromRGB(55, 220, 255),
 	DrawersColor = Color3.fromRGB(185, 105, 255),
+	NPCsColor = Color3.fromRGB(255, 110, 180),
 
 	-- Highlight settings (1 = no fill, 0 = outline only)
 	HighlightEnabled = true,
@@ -46,17 +47,17 @@ local CONFIG = {
 
 	-- Map visual folders inside Workspace.CurrentMap
 	CurrentMapFolderName = "CurrentMap",
-	MapFolders = { "Pickups", "EmergencyWeapons", "Drawers" },
-	MapVisualMaxDistance = 350,
+	MapFolders = { "Pickups", "EmergencyWeapons", "Drawers", "NPCs" },
+	MapVisualMaxDistance = 0,                      -- 0 = INF
 
 	-- Notification config
 	StalkerNotifyEnabled = true,
 	StalkerNotifyDuration = 5,
 
 	-- Auto aim config
-	AimMaxDistance = 0,                         -- 0 = INF
-	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (direct snap)
-	AimTargetPart = "Head",                     -- "Head" or "HumanoidRootPart"
+	AimMaxDistance = 0,                            -- 0 = INF
+	AimSmoothness = 0.35,                          -- 0.05 (soft) to 1.0 (direct snap)
+	AimTargetPart = "Head",                        -- "Head" or "HumanoidRootPart"
 	AimRequireLineOfSight = false,
 
 	-- Spectate config
@@ -80,15 +81,16 @@ local CONFIG = {
 
 	-- Billboard & label size configuration
 	MaxDistance = 0,
-	StudsOffset = Vector3.new(0, 3.8, 0),
+	StudsOffset = Vector3.new(0, 4.1, 0),
 	UseWorldScale = true,
-	WorldSize = UDim2.fromScale(6, 2.0),
-	FixedSize = UDim2.fromOffset(180, 60),
+	WorldSize = UDim2.fromScale(6, 2.4),
+	FixedSize = UDim2.fromOffset(180, 72),
 	LabelScale = 1.0,
 	LabelSizes = {
-		Name = { scale = 0.36, pixels = 14 },
-		Health = { scale = 0.32, pixels = 12 },
-		Distance = { scale = 0.32, pixels = 12 },
+		Name = { scale = 0.28, pixels = 14 },
+		Health = { scale = 0.24, pixels = 12 },
+		Distance = { scale = 0.24, pixels = 12 },
+		Club = { scale = 0.24, pixels = 12 },
 	},
 }
 
@@ -139,9 +141,11 @@ local states = {
 	showName = true,
 	showHealth = true,
 	showDistance = true,
+	showClub = true,
 	showPickups = true,
 	showEmergencyWeapons = true,
 	showDrawers = true,
+	showNPCs = true,
 }
 
 local streamingLockedByServer = false
@@ -573,7 +577,7 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 	return btn
 end
 
--- ==================== CLUB, PRIVATE DATA & STALKER LATCH LOGIC ====================
+-- ==================== CLUB, INROUND, PRIVATE DATA & STALKER LATCH LOGIC ====================
 local stalkerPlayers = {}
 local stalkerNotified = {}
 
@@ -609,22 +613,21 @@ end
 
 local function getClubValue(player)
 	local club = player:GetAttribute(CONFIG.ClubAttribute)
-	if club ~= nil then return tostring(club) end
+	if club ~= nil and tostring(club) ~= "" then return tostring(club) end
 	local privateData = getPrivateData(player)
 	if privateData then
 		club = privateData:GetAttribute(CONFIG.ClubAttribute)
-		if club ~= nil then return tostring(club) end
+		if club ~= nil and tostring(club) ~= "" then return tostring(club) end
 	end
-	return nil
+	return "None"
 end
 
+-- Strict InRound check restored: X-ray & features only run when InRound is checked/true
 local function isInRound(player)
-	local club = getClubValue(player)
-	if club ~= nil and club ~= "" and club ~= "Lobby" and club ~= "None" then
-		return true
-	end
 	local attr = player:GetAttribute(CONFIG.InRoundAttribute)
-	if attr ~= nil then return attr == true end
+	if attr ~= nil then
+		return attr == true
+	end
 	local privateData = getPrivateData(player)
 	if privateData then
 		return privateData:GetAttribute(CONFIG.InRoundAttribute) == true
@@ -854,7 +857,7 @@ local function getBillboardSize()
 end
 
 local function applyLabelSizing(lbl, key)
-	local cfg = CONFIG.LabelSizes[key] or { scale = 0.32, pixels = 12 }
+	local cfg = CONFIG.LabelSizes[key] or { scale = 0.24, pixels = 12 }
 	local scale = math.max(0.25, CONFIG.LabelScale or 1)
 	if CONFIG.UseWorldScale then
 		lbl.Size = UDim2.new(1, 0, cfg.scale, 0)
@@ -874,6 +877,7 @@ local function refreshAllBillboardSizes()
 		if entry.nameLabel then applyLabelSizing(entry.nameLabel, "Name") end
 		if entry.healthLabel then applyLabelSizing(entry.healthLabel, "Health") end
 		if entry.distLabel then applyLabelSizing(entry.distLabel, "Distance") end
+		if entry.clubLabel then applyLabelSizing(entry.clubLabel, "Club") end
 	end
 end
 
@@ -948,6 +952,7 @@ refreshAimRangeButton()
 makeMenuButton(visualsPage, "Show Name", states.showName, function(on) states.showName = on end)
 makeMenuButton(visualsPage, "Show Health", states.showHealth, function(on) states.showHealth = on end)
 makeMenuButton(visualsPage, "Show Distance", states.showDistance, function(on) states.showDistance = on end)
+makeMenuButton(visualsPage, "Show Club", states.showClub, function(on) states.showClub = on end)
 makeMenuButton(visualsPage, "Damage Flash", CONFIG.DamageFlashEnabled, function(on) CONFIG.DamageFlashEnabled = on end)
 
 local damageColorBtn = Instance.new("TextButton")
@@ -997,6 +1002,32 @@ refreshLabelSizeButton()
 makeMenuButton(mapPage, "Pickups ESP", states.showPickups, function(on) states.showPickups = on end)
 makeMenuButton(mapPage, "EmergencyWeapons ESP", states.showEmergencyWeapons, function(on) states.showEmergencyWeapons = on end)
 makeMenuButton(mapPage, "Drawers ESP", states.showDrawers, function(on) states.showDrawers = on end)
+makeMenuButton(mapPage, "NPCs ESP", states.showNPCs, function(on) states.showNPCs = on end)
+
+local mapRangeBtn = Instance.new("TextButton")
+mapRangeBtn.Size = UDim2.new(1, 0, 0, 36)
+mapRangeBtn.ZIndex = 999999
+mapRangeBtn.Font = Enum.Font.GothamBold
+mapRangeBtn.TextSize = 13
+mapRangeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+mapRangeBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
+mapRangeBtn.Text = "Map Range: INF"
+mapRangeBtn.Parent = mapPage
+Instance.new("UICorner", mapRangeBtn).CornerRadius = UDim.new(0, 7)
+
+local mapRangePresets = {
+	{ label = "INF", distance = 0 },
+	{ label = "150 studs", distance = 150 },
+	{ label = "350 studs", distance = 350 },
+	{ label = "600 studs", distance = 600 },
+}
+local mapRangeIndex = 1
+mapRangeBtn.Activated:Connect(function()
+	mapRangeIndex = (mapRangeIndex % #mapRangePresets) + 1
+	local preset = mapRangePresets[mapRangeIndex]
+	CONFIG.MapVisualMaxDistance = preset.distance
+	mapRangeBtn.Text = "Map Range: " .. preset.label
+end)
 
 local mapVisuals = {}
 
@@ -1021,6 +1052,10 @@ local function registerMapObject(obj, category, color)
 	local adornee = getBasePartOrPrimary(obj)
 	if not adornee then return end
 
+	local tagName = category .. "_Tag_" .. tostring(obj:GetDebugId())
+	local existingTag = xrayGui:FindFirstChild(tagName)
+	if existingTag then existingTag:Destroy() end
+
 	local hl = Instance.new("Highlight")
 	hl.Name = category .. "_Highlight"
 	hl.Adornee = obj
@@ -1032,11 +1067,12 @@ local function registerMapObject(obj, category, color)
 	hl.Enabled = false
 	hl.Parent = mapVisualFolder
 
+	-- Single label per map object
 	local bb = Instance.new("BillboardGui")
-	bb.Name = category .. "_Tag"
+	bb.Name = tagName
 	bb.Adornee = adornee
 	bb.AlwaysOnTop = true
-	bb.Size = UDim2.fromOffset(120, 22)
+	bb.Size = UDim2.fromOffset(150, 22)
 	bb.StudsOffset = Vector3.new(0, 2.2, 0)
 	bb.Enabled = false
 	bb.Parent = xrayGui
@@ -1048,7 +1084,7 @@ local function registerMapObject(obj, category, color)
 	lbl.TextSize = 11
 	lbl.TextColor3 = color
 	lbl.TextStrokeTransparency = 0.25
-	lbl.Text = obj.Name
+	lbl.Text = obj.Name .. " [INF]"
 	lbl.Parent = bb
 
 	mapVisuals[obj] = {
@@ -1069,6 +1105,7 @@ local function scanCurrentMap()
 		Pickups = CONFIG.PickupsColor,
 		EmergencyWeapons = CONFIG.EmergencyWeaponsColor,
 		Drawers = CONFIG.DrawersColor,
+		NPCs = CONFIG.NPCsColor,
 	}
 
 	for _, folderName in ipairs(CONFIG.MapFolders) do
@@ -1170,6 +1207,7 @@ local function applyBaseColor(entry, color)
 	entry.nameLabel.TextColor3 = color
 	entry.healthLabel.TextColor3 = color
 	entry.distLabel.TextColor3 = color
+	entry.clubLabel.TextColor3 = color
 	applyHighlightColor(entry, color)
 end
 
@@ -1186,7 +1224,7 @@ local function triggerDamageFlash(entry, player)
 		local targetColor = getBaseColorForPlayer(player)
 		local tweenInfo = TweenInfo.new(CONFIG.FadeBackTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		local latestTween
-		for _, lbl in ipairs({ entry.nameLabel, entry.healthLabel, entry.distLabel }) do
+		for _, lbl in ipairs({ entry.nameLabel, entry.healthLabel, entry.distLabel, entry.clubLabel }) do
 			latestTween = TweenService:Create(lbl, tweenInfo, { TextColor3 = targetColor })
 			latestTween:Play()
 		end
@@ -1203,6 +1241,7 @@ end
 
 local function refreshPlayerState(entry, player)
 	syncStalkerLatch(player)
+	entry.clubLabel.Text = "Club: " .. getClubValue(player)
 	if entry.isDead then
 		applyBaseColor(entry, CONFIG.DeadColor)
 		return
@@ -1286,6 +1325,7 @@ local function createBillboard(player, character)
 		nameLabel = makeLabel("NameLabel", "Name"),
 		healthLabel = makeLabel("HealthLabel", "Health"),
 		distLabel = makeLabel("DistLabel", "Distance"),
+		clubLabel = makeLabel("ClubLabel", "Club"),
 		connections = {},
 		invConnections = {},
 		lastHealth = humanoid.Health,
@@ -1295,6 +1335,7 @@ local function createBillboard(player, character)
 		isDead = false,
 	}
 	entry.nameLabel.Text = player.DisplayName
+	entry.clubLabel.Text = "Club: " .. getClubValue(player)
 
 	local function updateHealthState()
 		local hp = math.max(0, math.floor(humanoid.Health))
@@ -1347,6 +1388,9 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 localPlayer:GetAttributeChangedSignal(CONFIG.ClubAttribute):Connect(function()
+	syncStalkerLatch(localPlayer)
+end)
+localPlayer:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
 	syncStalkerLatch(localPlayer)
 end)
 
@@ -1447,7 +1491,7 @@ RunService:BindToRenderStep("UnwantedAffectionAutoAim", Enum.RenderPriority.Came
 RunService.RenderStepped:Connect(function()
 	local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 
-	-- Player ESP
+	-- Player ESP (strictly gated by InRound)
 	for player, entry in pairs(tracked) do
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1469,6 +1513,7 @@ RunService.RenderStepped:Connect(function()
 				entry.nameLabel.Visible = states.showName
 				entry.healthLabel.Visible = states.showHealth
 				entry.distLabel.Visible = states.showDistance
+				entry.clubLabel.Visible = states.showClub
 				if entry.highlight then
 					entry.highlight.Adornee = char
 					entry.highlight.Parent = highlightFolder
@@ -1480,7 +1525,7 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- CurrentMap visuals (Pickups, EmergencyWeapons, Drawers)
+	-- CurrentMap visuals (Pickups, EmergencyWeapons, Drawers, NPCs)
 	for obj, item in pairs(mapVisuals) do
 		if not obj.Parent then
 			if item.highlight then item.highlight:Destroy() end
@@ -1491,13 +1536,15 @@ RunService.RenderStepped:Connect(function()
 				(item.category == "Pickups" and states.showPickups)
 				or (item.category == "EmergencyWeapons" and states.showEmergencyWeapons)
 				or (item.category == "Drawers" and states.showDrawers)
+				or (item.category == "NPCs" and states.showNPCs)
 			)
 			local dist = (myRoot and item.adornee) and (item.adornee.Position - myRoot.Position).Magnitude or 0
 			local inRange = catEnabled and (CONFIG.MapVisualMaxDistance <= 0 or dist <= CONFIG.MapVisualMaxDistance)
 			if item.highlight then item.highlight.Enabled = inRange end
 			if item.billboard then
 				item.billboard.Enabled = inRange
-				item.label.Text = string.format("%s [%d]", obj.Name, math.floor(dist))
+				local distTag = (CONFIG.MapVisualMaxDistance <= 0) and "INF" or tostring(math.floor(dist))
+				item.label.Text = string.format("%s [%s]", obj.Name, distTag)
 			end
 		end
 	end
