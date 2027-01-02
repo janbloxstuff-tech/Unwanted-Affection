@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
 local TeleportService = game:GetService("TeleportService")
+local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
@@ -36,6 +37,10 @@ local CONFIG = {
 	KnifeItemName = "Knife",
 	TaserItemName = "Taser",
 
+	-- Notification config
+	StalkerNotifyEnabled = true,
+	StalkerNotifyDuration = 5,
+
 	-- Auto aim config
 	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
 	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant / direct snap)
@@ -43,7 +48,7 @@ local CONFIG = {
 	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
 
 	-- Spectate config
-	SpectateKey = Enum.KeyCode.E,
+	SpectateKey = Enum.KeyCode.T,
 	SpectateDistance = 9,
 	SpectateHeight = 3,
 	SpectateSmoothness = 0.25,
@@ -65,16 +70,15 @@ local CONFIG = {
 	MaxDistance = 0,                            -- 0 = INFINITE distance
 	StudsOffset = Vector3.new(0, 3.8, 0),
 	UseWorldScale = true,                       -- true = shrinks with distance instead of staying huge on screen
-	WorldSize = UDim2.fromScale(6, 2.4),        -- Base size in studs when UseWorldScale = true
-	FixedSize = UDim2.fromOffset(180, 72),      -- Base size in pixels when UseWorldScale = false
+	WorldSize = UDim2.fromScale(6, 2.0),        -- Base size in studs when UseWorldScale = true
+	FixedSize = UDim2.fromOffset(180, 60),      -- Base size in pixels when UseWorldScale = false
 	LabelScale = 1.0,                           -- Global multiplier applied to label/billboard size
 	LabelSizes = {
 		-- When UseWorldScale = true: Y-scale proportions inside the BillboardGui
 		-- When UseWorldScale = false: pixel heights for each label
-		Name = { scale = 0.28, pixels = 14 },
-		Health = { scale = 0.24, pixels = 12 },
-		Distance = { scale = 0.24, pixels = 12 },
-		Tool = { scale = 0.24, pixels = 12 },
+		Name = { scale = 0.36, pixels = 14 },
+		Health = { scale = 0.32, pixels = 12 },
+		Distance = { scale = 0.32, pixels = 12 },
 	},
 }
 
@@ -129,7 +133,6 @@ local states = {
 	showName = true,
 	showHealth = true,
 	showDistance = true,
-	showTool = true,
 }
 
 local streamingLockedByServer = false
@@ -628,6 +631,22 @@ end
 
 -- ==================== PRIVATE DATA & STALKER LATCH LOGIC ====================
 local stalkerPlayers = {} -- Latched once seen with Knife while InRound
+local stalkerNotified = {} -- Tracks who has already triggered a SetCore notification this round
+
+local function notifyStalker(player)
+	if not CONFIG.StalkerNotifyEnabled or not player or stalkerNotified[player] then
+		return
+	end
+	stalkerNotified[player] = true
+	local who = (player == localPlayer) and "YOU are the Stalker!" or (player.DisplayName .. " (@" .. player.Name .. ")")
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {
+			Title = "Stalker Detected",
+			Text = who,
+			Duration = CONFIG.StalkerNotifyDuration,
+		})
+	end)
+end
 
 local function getPrivateData(player)
 	local gui = player:FindFirstChild("PlayerGui")
@@ -680,10 +699,14 @@ end
 local function syncStalkerLatch(player)
 	if not isInRound(player) then
 		stalkerPlayers[player] = nil
+		stalkerNotified[player] = nil
 		return false
 	end
 	if hasKnifeInInventory(player) then
-		stalkerPlayers[player] = true
+		if not stalkerPlayers[player] then
+			stalkerPlayers[player] = true
+			notifyStalker(player)
+		end
 		return true
 	end
 	return stalkerPlayers[player] == true
@@ -732,7 +755,7 @@ local function refreshSpectateButton()
 		spectateBtn.Text = "Spectating: " .. label
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(195, 110, 35)
 	else
-		spectateBtn.Text = "Spectating Stalker: OFF (E)"
+		spectateBtn.Text = "Spectating Stalker: OFF (T)"
 		spectateBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
@@ -923,7 +946,7 @@ local function getBillboardSize()
 end
 
 local function applyLabelSizing(lbl, key)
-	local cfg = CONFIG.LabelSizes[key] or { scale = 0.24, pixels = 12 }
+	local cfg = CONFIG.LabelSizes[key] or { scale = 0.32, pixels = 12 }
 	local scale = math.max(0.25, CONFIG.LabelScale or 1)
 
 	if CONFIG.UseWorldScale then
@@ -951,9 +974,6 @@ local function refreshAllBillboardSizes()
 		end
 		if entry.distLabel then
 			applyLabelSizing(entry.distLabel, "Distance")
-		end
-		if entry.toolLabel then
-			applyLabelSizing(entry.toolLabel, "Tool")
 		end
 	end
 end
@@ -1055,10 +1075,6 @@ makeMenuButton(visualsPage, "Show Distance", states.showDistance, function(on)
 	states.showDistance = on
 end)
 
-makeMenuButton(visualsPage, "Show Tool", states.showTool, function(on)
-	states.showTool = on
-end)
-
 makeMenuButton(visualsPage, "Damage Flash", CONFIG.DamageFlashEnabled, function(on)
 	CONFIG.DamageFlashEnabled = on
 end)
@@ -1125,23 +1141,6 @@ toggleBtn.Activated:Connect(function()
 	mainFrame.Visible = not mainFrame.Visible
 end)
 
-local function getInventoryToolsText(player)
-	local inventory = getInventoryFolder(player)
-	if not inventory then
-		return "Tool: None"
-	end
-
-	local names = {}
-	for _, child in ipairs(inventory:GetChildren()) do
-		table.insert(names, child.Name)
-	end
-
-	if #names == 0 then
-		return "Tool: None"
-	end
-	return "Tool: " .. table.concat(names, ", ")
-end
-
 local function getBaseColorForPlayer(player)
 	if isStalker(player) then
 		return CONFIG.KnifeColor
@@ -1204,7 +1203,6 @@ local function applyBaseColor(entry, color)
 	entry.nameLabel.TextColor3 = color
 	entry.healthLabel.TextColor3 = color
 	entry.distLabel.TextColor3 = color
-	entry.toolLabel.TextColor3 = color
 	applyHighlightColor(entry, color)
 end
 
@@ -1233,7 +1231,7 @@ local function triggerDamageFlash(entry, player)
 		end
 
 		local targetColor = getBaseColorForPlayer(player)
-		local labels = { entry.nameLabel, entry.healthLabel, entry.distLabel, entry.toolLabel }
+		local labels = { entry.nameLabel, entry.healthLabel, entry.distLabel }
 		local tweenInfo = TweenInfo.new(CONFIG.FadeBackTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		local latestTween
 		for _, lbl in ipairs(labels) do
@@ -1252,7 +1250,6 @@ local function triggerDamageFlash(entry, player)
 end
 
 local function refreshPlayerInventoryInfo(entry, player)
-	entry.toolLabel.Text = getInventoryToolsText(player)
 	syncStalkerLatch(player)
 
 	if entry.isDead then
@@ -1265,7 +1262,6 @@ local function refreshPlayerInventoryInfo(entry, player)
 		entry.nameLabel.TextColor3 = baseColor
 		entry.healthLabel.TextColor3 = baseColor
 		entry.distLabel.TextColor3 = baseColor
-		entry.toolLabel.TextColor3 = baseColor
 	end
 end
 
@@ -1388,10 +1384,8 @@ local function createBillboard(player, character)
 	local nameLabel = makeLabel("NameLabel", "Name")
 	local healthLabel = makeLabel("HealthLabel", "Health")
 	local distLabel = makeLabel("DistLabel", "Distance")
-	local toolLabel = makeLabel("ToolLabel", "Tool")
 
 	nameLabel.Text = player.DisplayName
-	toolLabel.Text = getInventoryToolsText(player)
 
 	local entry = {
 		billboard = billboard,
@@ -1399,7 +1393,6 @@ local function createBillboard(player, character)
 		nameLabel = nameLabel,
 		healthLabel = healthLabel,
 		distLabel = distLabel,
-		toolLabel = toolLabel,
 		connections = {},
 		invConnections = {},
 		lastHealth = humanoid.Health,
@@ -1477,6 +1470,7 @@ end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(function(player)
 	stalkerPlayers[player] = nil
+	stalkerNotified[player] = nil
 	if spectateTarget == player then
 		setSpectateKnife(false)
 	end
@@ -1668,7 +1662,6 @@ RunService.RenderStepped:Connect(function()
 				entry.nameLabel.Visible = states.showName
 				entry.healthLabel.Visible = states.showHealth
 				entry.distLabel.Visible = states.showDistance
-				entry.toolLabel.Visible = states.showTool
 				if entry.highlight then
 					if entry.highlight.Adornee ~= char then
 						entry.highlight.Adornee = char
