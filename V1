@@ -18,18 +18,25 @@ end)
 -- Customizable settings
 local CONFIG = {
 	-- Base label & highlight colors
-	LabelColor = Color3.fromRGB(0, 255, 100),   -- Green for players without "Knife" or "Taser"
-	KnifeColor = Color3.fromRGB(255, 50, 50),   -- Red for Stalker (latched once seen with "Knife")
-	TaserColor = Color3.fromRGB(45, 130, 255),  -- Blue for players with "Taser" in Inventory
-	DeadColor = Color3.fromRGB(130, 130, 130),  -- Grey when dead
+	LabelColor = Color3.fromRGB(0, 255, 100),      -- Green for players without Knife/Stalker or Taser
+	KnifeColor = Color3.fromRGB(255, 50, 50),      -- Red for Stalker
+	TaserColor = Color3.fromRGB(45, 130, 255),     -- Blue for players with Taser
+	DeadColor = Color3.fromRGB(130, 130, 130),     -- Grey when dead
+
+	-- CurrentMap visual colors
+	PickupsColor = Color3.fromRGB(255, 190, 45),
+	EmergencyWeaponsColor = Color3.fromRGB(55, 220, 255),
+	DrawersColor = Color3.fromRGB(185, 105, 255),
 
 	-- Highlight settings (1 = no fill, 0 = outline only)
 	HighlightEnabled = true,
-	HighlightFillTransparency = 0.75,           -- Slight fill helps readability if outline is clipped
+	HighlightFillTransparency = 0.75,
 	HighlightOutlineTransparency = 0,
 
-	-- Attribute gate (case-sensitive)
-	InRoundAttribute = "InRound",               -- Used for target players; no longer blocks X-ray when false on localPlayer
+	-- Attribute & Club detection
+	InRoundAttribute = "InRound",
+	ClubAttribute = "Club",
+	ClubStalkerValue = "Stalker",
 
 	-- Inventory detection settings
 	PrivateDataFolderName = "PrivateData",
@@ -37,15 +44,20 @@ local CONFIG = {
 	KnifeItemName = "Knife",
 	TaserItemName = "Taser",
 
+	-- Map visual folders inside Workspace.CurrentMap
+	CurrentMapFolderName = "CurrentMap",
+	MapFolders = { "Pickups", "EmergencyWeapons", "Drawers" },
+	MapVisualMaxDistance = 350,
+
 	-- Notification config
 	StalkerNotifyEnabled = true,
 	StalkerNotifyDuration = 5,
 
 	-- Auto aim config
-	AimMaxDistance = 0,                         -- 0 = INF (unlimited), or any stud cap via Visuals tab
-	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (instant / direct snap)
+	AimMaxDistance = 0,                         -- 0 = INF
+	AimSmoothness = 0.35,                       -- 0.05 (soft) to 1.0 (direct snap)
 	AimTargetPart = "Head",                     -- "Head" or "HumanoidRootPart"
-	AimRequireLineOfSight = false,              -- true = skip targets blocked by map geometry
+	AimRequireLineOfSight = false,
 
 	-- Spectate config
 	SpectateKey = Enum.KeyCode.T,
@@ -54,35 +66,32 @@ local CONFIG = {
 	SpectateSmoothness = 0.25,
 
 	-- Damage flash config
-	DamageFlashEnabled = true,                  -- Set to false to disable damage flash
-	DamageColor = Color3.fromRGB(255, 50, 50),  -- Default color when taking damage
-	DamageDuration = 1.5,                       -- How long labels stay DamageColor after a hit (seconds)
-	FadeBackTime = 0.25,                        -- How fast DamageColor fades back (seconds)
+	DamageFlashEnabled = true,
+	DamageColor = Color3.fromRGB(255, 50, 50),
+	DamageDuration = 1.5,
+	FadeBackTime = 0.25,
 
-	-- Lighting enforcement loops (throttled to avoid RenderStepped lag spikes)
-	LightingLoopInterval = 0.25,                -- Seconds between checks for each loop
+	-- Lighting enforcement loops
+	LightingLoopInterval = 0.25,
 	FullBrightBrightness = 2,
 	FullBrightClockTime = 14,
 	FullBrightAmbient = Color3.fromRGB(255, 255, 255),
 	FullBrightOutdoorAmbient = Color3.fromRGB(255, 255, 255),
 
 	-- Billboard & label size configuration
-	MaxDistance = 0,                            -- 0 = INFINITE distance
+	MaxDistance = 0,
 	StudsOffset = Vector3.new(0, 3.8, 0),
-	UseWorldScale = true,                       -- true = shrinks with distance instead of staying huge on screen
-	WorldSize = UDim2.fromScale(6, 2.0),        -- Base size in studs when UseWorldScale = true
-	FixedSize = UDim2.fromOffset(180, 60),      -- Base size in pixels when UseWorldScale = false
-	LabelScale = 1.0,                           -- Global multiplier applied to label/billboard size
+	UseWorldScale = true,
+	WorldSize = UDim2.fromScale(6, 2.0),
+	FixedSize = UDim2.fromOffset(180, 60),
+	LabelScale = 1.0,
 	LabelSizes = {
-		-- When UseWorldScale = true: Y-scale proportions inside the BillboardGui
-		-- When UseWorldScale = false: pixel heights for each label
 		Name = { scale = 0.36, pixels = 14 },
 		Health = { scale = 0.32, pixels = 12 },
 		Distance = { scale = 0.32, pixels = 12 },
 	},
 }
 
--- Presets for changing DamageColor from the Visuals tab
 local DAMAGE_COLOR_PRESETS = {
 	{ name = "Red", color = Color3.fromRGB(255, 50, 50) },
 	{ name = "Orange", color = Color3.fromRGB(255, 145, 30) },
@@ -91,7 +100,6 @@ local DAMAGE_COLOR_PRESETS = {
 	{ name = "White", color = Color3.fromRGB(255, 255, 255) },
 }
 
--- Presets for changing CONFIG.LabelScale from the Visuals tab
 local LABEL_SIZE_PRESETS = {
 	{ name = "Small", scale = 0.75 },
 	{ name = "Normal", scale = 1.0 },
@@ -99,7 +107,6 @@ local LABEL_SIZE_PRESETS = {
 	{ name = "Huge", scale = 1.75 },
 }
 
--- Presets for changing CONFIG.AimMaxDistance from the Visuals tab (0 = INF)
 local AIM_DISTANCE_PRESETS = {
 	{ label = "INF", distance = 0 },
 	{ label = "100 studs", distance = 100 },
@@ -108,7 +115,6 @@ local AIM_DISTANCE_PRESETS = {
 	{ label = "1000 studs", distance = 1000 },
 }
 
--- Presets for changing CONFIG.AimSmoothness (1.0 = direct / instant snap)
 local AIM_SPEED_PRESETS = {
 	{ name = "Soft", smoothness = 0.15 },
 	{ name = "Medium", smoothness = 0.35 },
@@ -121,11 +127,11 @@ local labelSizePresetIndex = 2
 local aimDistancePresetIndex = 1
 local aimSpeedPresetIndex = 2
 
--- Feature states (StreamingEnabled: false = disabled)
 local states = {
+	enabled = true,
 	xray = true,
 	autoAim = true,
-	aimTapMode = false, -- false = Hold, true = Tap toggle
+	aimTapMode = false,
 	spectateKnife = false,
 	streamingDisabled = false,
 	noFog = false,
@@ -133,6 +139,9 @@ local states = {
 	showName = true,
 	showHealth = true,
 	showDistance = true,
+	showPickups = true,
+	showEmergencyWeapons = true,
+	showDrawers = true,
 }
 
 local streamingLockedByServer = false
@@ -146,7 +155,7 @@ local function setStreamingEnabled(enabled)
 	return ok
 end
 
--- Snapshot original Lighting values once at startup
+-- Snapshot original Lighting values
 local origLighting = {
 	FogStart = Lighting.FogStart,
 	FogEnd = Lighting.FogEnd,
@@ -158,7 +167,6 @@ local origLighting = {
 	OutdoorAmbient = Lighting.OutdoorAmbient,
 }
 
--- Snapshot original Atmosphere values once per instance
 local atmosphereOriginals = {}
 local function cacheAtmosphere(obj)
 	if obj:IsA("Atmosphere") and atmosphereOriginals[obj] == nil then
@@ -175,7 +183,7 @@ for _, obj in ipairs(Lighting:GetChildren()) do
 end
 Lighting.ChildAdded:Connect(function(obj)
 	cacheAtmosphere(obj)
-	if obj:IsA("Atmosphere") and states.noFog then
+	if obj:IsA("Atmosphere") and states.enabled and states.noFog then
 		obj.Density = 0
 		obj.Haze = 0
 		obj.Glare = 0
@@ -188,92 +196,47 @@ local function colorsClose(a, b)
 		and math.abs(a.B - b.B) < 0.004
 end
 
--- Loop 1: Fog / Atmosphere layer only (never touches FullBright properties)
 local function enforceNoFogLayer()
-	if states.noFog then
-		if Lighting.FogStart ~= 1e9 then
-			Lighting.FogStart = 1e9
-		end
-		if Lighting.FogEnd ~= 1e9 then
-			Lighting.FogEnd = 1e9
-		end
-		for obj, _ in pairs(atmosphereOriginals) do
+	if states.enabled and states.noFog then
+		if Lighting.FogStart ~= 1e9 then Lighting.FogStart = 1e9 end
+		if Lighting.FogEnd ~= 1e9 then Lighting.FogEnd = 1e9 end
+		for obj in pairs(atmosphereOriginals) do
 			if obj and obj.Parent then
-				if obj.Density ~= 0 then
-					obj.Density = 0
-				end
-				if obj.Haze ~= 0 then
-					obj.Haze = 0
-				end
-				if obj.Glare ~= 0 then
-					obj.Glare = 0
-				end
+				obj.Density = 0
+				obj.Haze = 0
+				obj.Glare = 0
 			end
 		end
 	else
-		if Lighting.FogStart ~= origLighting.FogStart then
-			Lighting.FogStart = origLighting.FogStart
-		end
-		if Lighting.FogEnd ~= origLighting.FogEnd then
-			Lighting.FogEnd = origLighting.FogEnd
-		end
-		if not colorsClose(Lighting.FogColor, origLighting.FogColor) then
-			Lighting.FogColor = origLighting.FogColor
-		end
+		if Lighting.FogStart ~= origLighting.FogStart then Lighting.FogStart = origLighting.FogStart end
+		if Lighting.FogEnd ~= origLighting.FogEnd then Lighting.FogEnd = origLighting.FogEnd end
+		if not colorsClose(Lighting.FogColor, origLighting.FogColor) then Lighting.FogColor = origLighting.FogColor end
 		for obj, saved in pairs(atmosphereOriginals) do
 			if obj and obj.Parent then
-				if obj.Density ~= saved.Density then
-					obj.Density = saved.Density
-				end
-				if obj.Haze ~= saved.Haze then
-					obj.Haze = saved.Haze
-				end
-				if obj.Glare ~= saved.Glare then
-					obj.Glare = saved.Glare
-				end
+				obj.Density = saved.Density
+				obj.Haze = saved.Haze
+				obj.Glare = saved.Glare
 			end
 		end
 	end
 end
 
--- Loop 2: FullBright / Lighting layer only (never touches Fog or Atmosphere)
 local function enforceFullBrightLayer()
-	if states.fullBright then
-		if Lighting.Brightness ~= CONFIG.FullBrightBrightness then
-			Lighting.Brightness = CONFIG.FullBrightBrightness
-		end
-		if Lighting.ClockTime ~= CONFIG.FullBrightClockTime then
-			Lighting.ClockTime = CONFIG.FullBrightClockTime
-		end
-		if Lighting.GlobalShadows ~= false then
-			Lighting.GlobalShadows = false
-		end
-		if not colorsClose(Lighting.Ambient, CONFIG.FullBrightAmbient) then
-			Lighting.Ambient = CONFIG.FullBrightAmbient
-		end
-		if not colorsClose(Lighting.OutdoorAmbient, CONFIG.FullBrightOutdoorAmbient) then
-			Lighting.OutdoorAmbient = CONFIG.FullBrightOutdoorAmbient
-		end
+	if states.enabled and states.fullBright then
+		if Lighting.Brightness ~= CONFIG.FullBrightBrightness then Lighting.Brightness = CONFIG.FullBrightBrightness end
+		if Lighting.ClockTime ~= CONFIG.FullBrightClockTime then Lighting.ClockTime = CONFIG.FullBrightClockTime end
+		if Lighting.GlobalShadows ~= false then Lighting.GlobalShadows = false end
+		if not colorsClose(Lighting.Ambient, CONFIG.FullBrightAmbient) then Lighting.Ambient = CONFIG.FullBrightAmbient end
+		if not colorsClose(Lighting.OutdoorAmbient, CONFIG.FullBrightOutdoorAmbient) then Lighting.OutdoorAmbient = CONFIG.FullBrightOutdoorAmbient end
 	else
-		if Lighting.Brightness ~= origLighting.Brightness then
-			Lighting.Brightness = origLighting.Brightness
-		end
-		if Lighting.ClockTime ~= origLighting.ClockTime then
-			Lighting.ClockTime = origLighting.ClockTime
-		end
-		if Lighting.GlobalShadows ~= origLighting.GlobalShadows then
-			Lighting.GlobalShadows = origLighting.GlobalShadows
-		end
-		if not colorsClose(Lighting.Ambient, origLighting.Ambient) then
-			Lighting.Ambient = origLighting.Ambient
-		end
-		if not colorsClose(Lighting.OutdoorAmbient, origLighting.OutdoorAmbient) then
-			Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
-		end
+		if Lighting.Brightness ~= origLighting.Brightness then Lighting.Brightness = origLighting.Brightness end
+		if Lighting.ClockTime ~= origLighting.ClockTime then Lighting.ClockTime = origLighting.ClockTime end
+		if Lighting.GlobalShadows ~= origLighting.GlobalShadows then Lighting.GlobalShadows = origLighting.GlobalShadows end
+		if not colorsClose(Lighting.Ambient, origLighting.Ambient) then Lighting.Ambient = origLighting.Ambient end
+		if not colorsClose(Lighting.OutdoorAmbient, origLighting.OutdoorAmbient) then Lighting.OutdoorAmbient = origLighting.OutdoorAmbient end
 	end
 end
 
--- Independent throttled loops so both stay locked without spiking FPS
 task.spawn(function()
 	while true do
 		enforceNoFogLayer()
@@ -288,11 +251,9 @@ task.spawn(function()
 	end
 end)
 
--- Create or reuse XrayGui + dedicated Highlight folder in Workspace
+-- ScreenGui & folders
 local xrayGui = playerGui:FindFirstChild("XrayGui")
-if xrayGui then
-	xrayGui:Destroy()
-end
+if xrayGui then xrayGui:Destroy() end
 xrayGui = Instance.new("ScreenGui")
 xrayGui.Name = "XrayGui"
 xrayGui.ResetOnSpawn = false
@@ -302,86 +263,69 @@ xrayGui.DisplayOrder = 999999
 xrayGui.Parent = playerGui
 
 local highlightFolder = Workspace:FindFirstChild("UnwantedAffectionHighlights")
-if highlightFolder then
-	highlightFolder:Destroy()
-end
+if highlightFolder then highlightFolder:Destroy() end
 highlightFolder = Instance.new("Folder")
 highlightFolder.Name = "UnwantedAffectionHighlights"
 highlightFolder.Parent = Workspace
 
--- ==================== DRAGGABLE TOGGLE BUTTON ====================
+local mapVisualFolder = Workspace:FindFirstChild("UnwantedAffectionMapVisuals")
+if mapVisualFolder then mapVisualFolder:Destroy() end
+mapVisualFolder = Instance.new("Folder")
+mapVisualFolder.Name = "UnwantedAffectionMapVisuals"
+mapVisualFolder.Parent = Workspace
+
+-- ==================== DRAGGABLE MENU TOGGLE BUTTON ====================
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "ToggleButton"
-toggleBtn.Size = UDim2.fromOffset(90, 34)
-toggleBtn.Position = UDim2.new(0, 16, 0.5, -17)
+toggleBtn.Size = UDim2.fromOffset(96, 36)
+toggleBtn.Position = UDim2.new(0, 16, 0.5, -18)
 toggleBtn.ZIndex = 999999
 toggleBtn.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
 toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 toggleBtn.Font = Enum.Font.GothamBold
 toggleBtn.TextSize = 14
 toggleBtn.Text = "Menu"
-toggleBtn.AutoButtonColor = true
 toggleBtn.Parent = xrayGui
-
-local toggleCorner = Instance.new("UICorner")
-toggleCorner.CornerRadius = UDim.new(0, 8)
-toggleCorner.Parent = toggleBtn
-
-local toggleStroke = Instance.new("UIStroke")
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+local toggleStroke = Instance.new("UIStroke", toggleBtn)
 toggleStroke.Color = Color3.fromRGB(90, 95, 110)
 toggleStroke.Thickness = 1.5
-toggleStroke.Parent = toggleBtn
 
-local dragging = false
-local dragMoved = false
-local dragStart = nil
-local startPos = nil
-local dragInput = nil
-
+local btnDragging, btnDragMoved, btnDragStart, btnStartPos, btnDragInput = false, false, nil, nil, nil
 toggleBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragMoved = false
-		dragStart = input.Position
-		startPos = toggleBtn.Position
-
+		btnDragging = true
+		btnDragMoved = false
+		btnDragStart = input.Position
+		btnStartPos = toggleBtn.Position
 		input.Changed:Connect(function()
 			if input.UserInputState == Enum.UserInputState.End then
-				dragging = false
+				btnDragging = false
 			end
 		end)
 	end
 end)
-
 toggleBtn.InputChanged:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-		dragInput = input
+		btnDragInput = input
 	end
 end)
-
 UserInputService.InputChanged:Connect(function(input)
-	if input == dragInput and dragging then
-		local delta = input.Position - dragStart
-		if delta.Magnitude > 5 then
-			dragMoved = true
-		end
-		toggleBtn.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
+	if input == btnDragInput and btnDragging then
+		local delta = input.Position - btnDragStart
+		if delta.Magnitude > 5 then btnDragMoved = true end
+		toggleBtn.Position = UDim2.new(btnStartPos.X.Scale, btnStartPos.X.Offset + delta.X, btnStartPos.Y.Scale, btnStartPos.Y.Offset + delta.Y)
 	end
 end)
 
--- ==================== MOBILE HOLD / TAP AIMING BUTTON ====================
+-- ==================== MOBILE / RIGHT-CLICK AIM BUTTON ====================
 local mobileAimHolding = false
 local rightClickAimHolding = false
 
 local aimHoldBtn = Instance.new("TextButton")
 aimHoldBtn.Name = "AimHoldButton"
-aimHoldBtn.Size = UDim2.fromOffset(92, 52)
-aimHoldBtn.Position = UDim2.new(1, -116, 0.72, 0)
+aimHoldBtn.Size = UDim2.fromOffset(96, 52)
+aimHoldBtn.Position = UDim2.new(1, -118, 0.72, 0)
 aimHoldBtn.ZIndex = 999999
 aimHoldBtn.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
 aimHoldBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -389,18 +333,12 @@ aimHoldBtn.Font = Enum.Font.GothamBold
 aimHoldBtn.TextSize = 14
 aimHoldBtn.Text = "Aiming"
 aimHoldBtn.AutoButtonColor = false
-aimHoldBtn.Active = true
-aimHoldBtn.Visible = UserInputService.TouchEnabled and states.autoAim
+aimHoldBtn.Visible = UserInputService.TouchEnabled and states.enabled and states.autoAim
 aimHoldBtn.Parent = xrayGui
-
-local aimHoldCorner = Instance.new("UICorner")
-aimHoldCorner.CornerRadius = UDim.new(0, 12)
-aimHoldCorner.Parent = aimHoldBtn
-
-local aimHoldStroke = Instance.new("UIStroke")
-aimHoldStroke.Color = Color3.fromRGB(90, 145, 255)
-aimHoldStroke.Thickness = 2
-aimHoldStroke.Parent = aimHoldBtn
+Instance.new("UICorner", aimHoldBtn).CornerRadius = UDim.new(0, 12)
+local aimStroke = Instance.new("UIStroke", aimHoldBtn)
+aimStroke.Color = Color3.fromRGB(90, 145, 255)
+aimStroke.Thickness = 2
 
 local function setMobileAimHolding(active)
 	mobileAimHolding = active
@@ -413,28 +351,21 @@ local function setMobileAimHolding(active)
 	end
 end
 
-local aimDragging = false
-local aimDragMoved = false
-local aimDragStart = nil
-local aimStartPos = nil
-local aimDragInput = nil
-
+local aimDragging, aimDragMoved, aimDragStart, aimStartPos, aimDragInput = false, false, nil, nil, nil
 aimHoldBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		aimDragging = true
 		aimDragMoved = false
 		aimDragStart = input.Position
 		aimStartPos = aimHoldBtn.Position
-
-		if states.autoAim and not states.aimTapMode then
+		if states.enabled and states.autoAim and not states.aimTapMode then
 			setMobileAimHolding(true)
 		end
-
 		input.Changed:Connect(function()
 			if input.UserInputState == Enum.UserInputState.End then
 				local wasDragged = aimDragMoved
 				aimDragging = false
-				if states.autoAim and states.aimTapMode and not wasDragged then
+				if states.enabled and states.autoAim and states.aimTapMode and not wasDragged then
 					setMobileAimHolding(not mobileAimHolding)
 				elseif not states.aimTapMode then
 					setMobileAimHolding(false)
@@ -443,55 +374,38 @@ aimHoldBtn.InputBegan:Connect(function(input)
 		end)
 	end
 end)
-
 aimHoldBtn.InputChanged:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 		aimDragInput = input
 	end
 end)
-
 UserInputService.InputChanged:Connect(function(input)
 	if input == aimDragInput and aimDragging then
 		local delta = input.Position - aimDragStart
 		if delta.Magnitude > 5 then
 			aimDragMoved = true
-			if not states.aimTapMode and mobileAimHolding then
-				setMobileAimHolding(false)
-			end
+			if not states.aimTapMode and mobileAimHolding then setMobileAimHolding(false) end
 		end
-		aimHoldBtn.Position = UDim2.new(
-			aimStartPos.X.Scale,
-			aimStartPos.X.Offset + delta.X,
-			aimStartPos.Y.Scale,
-			aimStartPos.Y.Offset + delta.Y
-		)
+		aimHoldBtn.Position = UDim2.new(aimStartPos.X.Scale, aimStartPos.X.Offset + delta.X, aimStartPos.Y.Scale, aimStartPos.Y.Offset + delta.Y)
 	end
 end)
-
 aimHoldBtn.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		if not states.aimTapMode then
-			setMobileAimHolding(false)
-		end
+		if not states.aimTapMode then setMobileAimHolding(false) end
 	end
 end)
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		rightClickAimHolding = true
-	end
+UserInputService.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then rightClickAimHolding = true end
 end)
-
 UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		rightClickAimHolding = false
-	end
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then rightClickAimHolding = false end
 end)
 
--- ==================== CENTERED MAIN FRAME WITH TOP TABS ====================
+-- ==================== WIDER MAIN FRAME (TITLE-ONLY DRAG + ON/OFF TOGGLE) ====================
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.fromOffset(250, 440)
+mainFrame.Size = UDim2.fromOffset(340, 450)
 mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.ZIndex = 999999
@@ -499,124 +413,154 @@ mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 mainFrame.BorderSizePixel = 0
 mainFrame.Visible = true
 mainFrame.Parent = xrayGui
-
-local frameCorner = Instance.new("UICorner")
-frameCorner.CornerRadius = UDim.new(0, 10)
-frameCorner.Parent = mainFrame
-
-local frameStroke = Instance.new("UIStroke")
-frameStroke.Color = Color3.fromRGB(70, 75, 90)
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+local frameStroke = Instance.new("UIStroke", mainFrame)
+frameStroke.Color = Color3.fromRGB(75, 82, 102)
 frameStroke.Thickness = 1.5
-frameStroke.Parent = mainFrame
+
+local headerBar = Instance.new("Frame")
+headerBar.Name = "HeaderBar"
+headerBar.Size = UDim2.new(1, -20, 0, 36)
+headerBar.Position = UDim2.fromOffset(10, 8)
+headerBar.ZIndex = 999999
+headerBar.BackgroundColor3 = Color3.fromRGB(30, 33, 42)
+headerBar.Parent = mainFrame
+Instance.new("UICorner", headerBar).CornerRadius = UDim.new(0, 7)
 
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
-titleLabel.Size = UDim2.new(1, 0, 0, 32)
+titleLabel.Size = UDim2.new(1, -86, 1, 0)
+titleLabel.Position = UDim2.fromOffset(10, 0)
 titleLabel.ZIndex = 999999
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Unwanted Affection"
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Text = "Unwanted Affection  ::  Drag"
 titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextSize = 15
+titleLabel.TextSize = 14
 titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-titleLabel.Parent = mainFrame
+titleLabel.Active = true
+titleLabel.Parent = headerBar
 
--- Top Tab Bar
+local masterToggleBtn = Instance.new("TextButton")
+masterToggleBtn.Name = "MasterToggle"
+masterToggleBtn.Size = UDim2.fromOffset(66, 26)
+masterToggleBtn.Position = UDim2.new(1, -72, 0.5, -13)
+masterToggleBtn.ZIndex = 999999
+masterToggleBtn.Font = Enum.Font.GothamBold
+masterToggleBtn.TextSize = 12
+masterToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+masterToggleBtn.Parent = headerBar
+Instance.new("UICorner", masterToggleBtn).CornerRadius = UDim.new(0, 6)
+
+-- Title-only dragging
+local frameDragging, frameDragStart, frameStartPos, frameDragInput = false, nil, nil, nil
+titleLabel.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		frameDragging = true
+		frameDragStart = input.Position
+		frameStartPos = mainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				frameDragging = false
+			end
+		end)
+	end
+end)
+titleLabel.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		frameDragInput = input
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if input == frameDragInput and frameDragging then
+		local delta = input.Position - frameDragStart
+		mainFrame.Position = UDim2.new(frameStartPos.X.Scale, frameStartPos.X.Offset + delta.X, frameStartPos.Y.Scale, frameStartPos.Y.Offset + delta.Y)
+	end
+end)
+
+-- 3-Column Top Tab Bar
 local tabBar = Instance.new("Frame")
 tabBar.Name = "TabBar"
-tabBar.Size = UDim2.new(1, -24, 0, 30)
-tabBar.Position = UDim2.fromOffset(12, 34)
+tabBar.Size = UDim2.new(1, -20, 0, 30)
+tabBar.Position = UDim2.fromOffset(10, 50)
 tabBar.ZIndex = 999999
 tabBar.BackgroundTransparency = 1
 tabBar.Parent = mainFrame
 
-local tabLayout = Instance.new("UIListLayout")
+local tabLayout = Instance.new("UIListLayout", tabBar)
 tabLayout.FillDirection = Enum.FillDirection.Horizontal
 tabLayout.Padding = UDim.new(0, 6)
-tabLayout.Parent = tabBar
 
 local function makeTabButton(text)
 	local tab = Instance.new("TextButton")
-	tab.Size = UDim2.new(0.5, -3, 1, 0)
+	tab.Size = UDim2.new(1 / 3, -4, 1, 0)
 	tab.ZIndex = 999999
 	tab.Font = Enum.Font.GothamBold
 	tab.TextSize = 13
 	tab.TextColor3 = Color3.fromRGB(255, 255, 255)
 	tab.Text = text
-	tab.AutoButtonColor = true
 	tab.Parent = tabBar
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 6)
-	corner.Parent = tab
+	Instance.new("UICorner", tab).CornerRadius = UDim.new(0, 6)
 	return tab
 end
 
 local mainTabBtn = makeTabButton("Main")
 local visualsTabBtn = makeTabButton("Visuals")
+local mapTabBtn = makeTabButton("Map")
 
--- Tab Pages (ScrollingFrame on Visuals so buttons never clip)
 local function makePage(name, scrollable)
 	local page = Instance.new(scrollable and "ScrollingFrame" or "Frame")
 	page.Name = name
-	page.Size = UDim2.new(1, -24, 1, -80)
-	page.Position = UDim2.fromOffset(12, 72)
+	page.Size = UDim2.new(1, -20, 1, -96)
+	page.Position = UDim2.fromOffset(10, 88)
 	page.ZIndex = 999999
 	page.BackgroundTransparency = 1
 	page.Visible = false
 	if scrollable then
 		page.BorderSizePixel = 0
-		page.ScrollBarThickness = 4
+		page.ScrollBarThickness = 5
 		page.CanvasSize = UDim2.new(0, 0, 0, 0)
 		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	end
 	page.Parent = mainFrame
-
-	local layout = Instance.new("UIListLayout")
+	local layout = Instance.new("UIListLayout", page)
 	layout.Padding = UDim.new(0, 6)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Parent = page
 	return page
 end
 
 local mainPage = makePage("MainPage", false)
 local visualsPage = makePage("VisualsPage", true)
+local mapPage = makePage("MapPage", false)
 
 local function setActiveTab(tabName)
-	local isMain = tabName == "Main"
-	mainPage.Visible = isMain
-	visualsPage.Visible = not isMain
+	mainPage.Visible = tabName == "Main"
+	visualsPage.Visible = tabName == "Visuals"
+	mapPage.Visible = tabName == "Map"
 
-	mainTabBtn.BackgroundColor3 = isMain and Color3.fromRGB(64, 108, 210) or Color3.fromRGB(42, 46, 58)
-	visualsTabBtn.BackgroundColor3 = (not isMain) and Color3.fromRGB(64, 108, 210) or Color3.fromRGB(42, 46, 58)
+	mainTabBtn.BackgroundColor3 = (tabName == "Main") and Color3.fromRGB(64, 108, 210) or Color3.fromRGB(42, 46, 58)
+	visualsTabBtn.BackgroundColor3 = (tabName == "Visuals") and Color3.fromRGB(64, 108, 210) or Color3.fromRGB(42, 46, 58)
+	mapTabBtn.BackgroundColor3 = (tabName == "Map") and Color3.fromRGB(64, 108, 210) or Color3.fromRGB(42, 46, 58)
 end
 
-mainTabBtn.Activated:Connect(function()
-	setActiveTab("Main")
-end)
-visualsTabBtn.Activated:Connect(function()
-	setActiveTab("Visuals")
-end)
+mainTabBtn.Activated:Connect(function() setActiveTab("Main") end)
+visualsTabBtn.Activated:Connect(function() setActiveTab("Visuals") end)
+mapTabBtn.Activated:Connect(function() setActiveTab("Map") end)
 
 local function makeMenuButton(parent, labelText, initialState, onToggle)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.Size = UDim2.new(1, 0, 0, 36)
 	btn.ZIndex = 999999
 	btn.Font = Enum.Font.GothamBold
 	btn.TextSize = 13
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	btn.AutoButtonColor = true
 	btn.Parent = parent
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 7)
-	corner.Parent = btn
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 
 	local isOn = initialState
 	local function refreshVisual()
 		btn.Text = labelText .. ": " .. (isOn and "ON" or "OFF")
-		btn.BackgroundColor3 = isOn
-			and Color3.fromRGB(46, 160, 88)
-			or Color3.fromRGB(52, 56, 68)
+		btn.BackgroundColor3 = isOn and Color3.fromRGB(46, 160, 88) or Color3.fromRGB(52, 56, 68)
 	end
 
 	btn.Activated:Connect(function()
@@ -629,12 +573,12 @@ local function makeMenuButton(parent, labelText, initialState, onToggle)
 	return btn
 end
 
--- ==================== PRIVATE DATA & STALKER LATCH LOGIC ====================
-local stalkerPlayers = {} -- Latched once seen with Knife while InRound
-local stalkerNotified = {} -- Tracks who has already triggered a SetCore notification this round
+-- ==================== CLUB, PRIVATE DATA & STALKER LATCH LOGIC ====================
+local stalkerPlayers = {}
+local stalkerNotified = {}
 
 local function notifyStalker(player)
-	if not CONFIG.StalkerNotifyEnabled or not player or stalkerNotified[player] then
+	if not CONFIG.StalkerNotifyEnabled or not states.enabled or not player or stalkerNotified[player] then
 		return
 	end
 	stalkerNotified[player] = true
@@ -650,9 +594,7 @@ end
 
 local function getPrivateData(player)
 	local gui = player:FindFirstChild("PlayerGui")
-	if not gui then
-		return nil
-	end
+	if not gui then return nil end
 	return gui:FindFirstChild(CONFIG.PrivateDataFolderName)
 end
 
@@ -660,18 +602,29 @@ local function getInventoryFolder(player)
 	local privateData = getPrivateData(player)
 	if privateData then
 		local inv = privateData:FindFirstChild(CONFIG.InventoryFolderName)
-		if inv then
-			return inv
-		end
+		if inv then return inv end
 	end
 	return player:FindFirstChild(CONFIG.InventoryFolderName)
 end
 
-local function isInRound(player)
-	local attr = player:GetAttribute(CONFIG.InRoundAttribute)
-	if attr ~= nil then
-		return attr == true
+local function getClubValue(player)
+	local club = player:GetAttribute(CONFIG.ClubAttribute)
+	if club ~= nil then return tostring(club) end
+	local privateData = getPrivateData(player)
+	if privateData then
+		club = privateData:GetAttribute(CONFIG.ClubAttribute)
+		if club ~= nil then return tostring(club) end
 	end
+	return nil
+end
+
+local function isInRound(player)
+	local club = getClubValue(player)
+	if club ~= nil and club ~= "" and club ~= "Lobby" and club ~= "None" then
+		return true
+	end
+	local attr = player:GetAttribute(CONFIG.InRoundAttribute)
+	if attr ~= nil then return attr == true end
 	local privateData = getPrivateData(player)
 	if privateData then
 		return privateData:GetAttribute(CONFIG.InRoundAttribute) == true
@@ -683,7 +636,10 @@ local function containerHasItem(container, itemName)
 	return container ~= nil and itemName ~= nil and container:FindFirstChild(itemName) ~= nil
 end
 
-local function hasKnifeInInventory(player)
+local function hasKnifeDetected(player)
+	if getClubValue(player) == CONFIG.ClubStalkerValue then
+		return true
+	end
 	if containerHasItem(getInventoryFolder(player), CONFIG.KnifeItemName) then
 		return true
 	end
@@ -702,7 +658,7 @@ local function syncStalkerLatch(player)
 		stalkerNotified[player] = nil
 		return false
 	end
-	if hasKnifeInInventory(player) then
+	if hasKnifeDetected(player) then
 		if not stalkerPlayers[player] then
 			stalkerPlayers[player] = true
 			notifyStalker(player)
@@ -717,39 +673,27 @@ local function isStalker(player)
 end
 
 local function hasTaser(player)
-	if containerHasItem(getInventoryFolder(player), CONFIG.TaserItemName) then
-		return true
-	end
-	if containerHasItem(player:FindFirstChild("Backpack"), CONFIG.TaserItemName) then
-		return true
-	end
-	if containerHasItem(player.Character, CONFIG.TaserItemName) then
-		return true
-	end
-	return false
+	return containerHasItem(getInventoryFolder(player), CONFIG.TaserItemName)
+		or containerHasItem(player:FindFirstChild("Backpack"), CONFIG.TaserItemName)
+		or containerHasItem(player.Character, CONFIG.TaserItemName)
 end
 
+-- ==================== SPECTATE LOGIC ====================
 local spectateBtn
 local spectateTarget = nil
 
 local function restoreLocalCamera()
-	if not camera then
-		camera = Workspace.CurrentCamera
-	end
+	if not camera then camera = Workspace.CurrentCamera end
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
 		local char = localPlayer.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			camera.CameraSubject = hum
-		end
+		if hum then camera.CameraSubject = hum end
 	end
 end
 
 local function refreshSpectateButton()
-	if not spectateBtn then
-		return
-	end
+	if not spectateBtn then return end
 	if states.spectateKnife then
 		local label = spectateTarget and spectateTarget.DisplayName or "Stalker"
 		spectateBtn.Text = "Spectating: " .. label
@@ -775,7 +719,7 @@ local function findKnifeHolder()
 end
 
 local function setSpectateKnife(enabled)
-	if enabled then
+	if enabled and states.enabled then
 		local holder = findKnifeHolder()
 		if not holder then
 			states.spectateKnife = false
@@ -786,9 +730,7 @@ local function setSpectateKnife(enabled)
 		end
 		states.spectateKnife = true
 		spectateTarget = holder
-		if camera then
-			camera.CameraType = Enum.CameraType.Scriptable
-		end
+		if camera then camera.CameraType = Enum.CameraType.Scriptable end
 		refreshSpectateButton()
 		return true
 	else
@@ -801,6 +743,7 @@ local function setSpectateKnife(enabled)
 end
 
 local function toggleSpectateKnife()
+	if not states.enabled then return false end
 	if states.spectateKnife then
 		setSpectateKnife(false)
 		return true
@@ -815,44 +758,29 @@ local function toggleSpectateKnife()
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then
-		return
-	end
+	if gameProcessed or not states.enabled then return end
 	if input.KeyCode == CONFIG.SpectateKey then
 		toggleSpectateKnife()
 	end
 end)
 
--- Main tab buttons
-makeMenuButton(mainPage, "Xray", states.xray, function(on)
-	states.xray = on
-end)
-
+-- ==================== MAIN TAB CONTROLS ====================
+makeMenuButton(mainPage, "Xray", states.xray, function(on) states.xray = on end)
 makeMenuButton(mainPage, "Aiming", states.autoAim, function(on)
 	states.autoAim = on
-	aimHoldBtn.Visible = UserInputService.TouchEnabled and on
-	if not on then
-		setMobileAimHolding(false)
-	end
+	aimHoldBtn.Visible = UserInputService.TouchEnabled and states.enabled and on
+	if not on then setMobileAimHolding(false) end
 end)
 
 spectateBtn = Instance.new("TextButton")
-spectateBtn.Name = "SpectateKnifeButton"
-spectateBtn.Size = UDim2.new(1, 0, 0, 34)
+spectateBtn.Size = UDim2.new(1, 0, 0, 36)
 spectateBtn.ZIndex = 999999
 spectateBtn.Font = Enum.Font.GothamBold
 spectateBtn.TextSize = 13
 spectateBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-spectateBtn.AutoButtonColor = true
 spectateBtn.Parent = mainPage
-
-local spectateCorner = Instance.new("UICorner")
-spectateCorner.CornerRadius = UDim.new(0, 7)
-spectateCorner.Parent = spectateBtn
-
-spectateBtn.Activated:Connect(function()
-	toggleSpectateKnife()
-end)
+Instance.new("UICorner", spectateBtn).CornerRadius = UDim.new(0, 7)
+spectateBtn.Activated:Connect(toggleSpectateKnife)
 refreshSpectateButton()
 
 makeMenuButton(mainPage, "Streaming", states.streamingDisabled, function(on, btn, refreshVisual)
@@ -880,50 +808,36 @@ end)
 
 local rejoinBusy = false
 local rejoinBtn = Instance.new("TextButton")
-rejoinBtn.Name = "RejoinButton"
-rejoinBtn.Size = UDim2.new(1, 0, 0, 34)
+rejoinBtn.Size = UDim2.new(1, 0, 0, 36)
 rejoinBtn.ZIndex = 999999
 rejoinBtn.Font = Enum.Font.GothamBold
 rejoinBtn.TextSize = 13
 rejoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 rejoinBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
 rejoinBtn.Text = "Rejoin"
-rejoinBtn.AutoButtonColor = true
 rejoinBtn.Parent = mainPage
-
-local rejoinCorner = Instance.new("UICorner")
-rejoinCorner.CornerRadius = UDim.new(0, 7)
-rejoinCorner.Parent = rejoinBtn
+Instance.new("UICorner", rejoinBtn).CornerRadius = UDim.new(0, 7)
 
 rejoinBtn.Activated:Connect(function()
-	if rejoinBusy then
-		return
-	end
+	if rejoinBusy then return end
 	rejoinBusy = true
 	rejoinBtn.Text = "Rejoining..."
 	rejoinBtn.BackgroundColor3 = Color3.fromRGB(120, 105, 45)
-
-	local placeId = game.PlaceId
-	local jobId = game.JobId
-
 	local ok, err = pcall(function()
-		if jobId and jobId ~= "" then
-			TeleportService:TeleportToPlaceInstance(placeId, jobId, localPlayer)
+		if game.JobId and game.JobId ~= "" then
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, localPlayer)
 		else
-			TeleportService:Teleport(placeId, localPlayer)
+			TeleportService:Teleport(game.PlaceId, localPlayer)
 		end
 	end)
-
 	if not ok then
 		warn("Rejoin failed:", err)
 		rejoinBtn.Text = "Rejoin Failed"
 		rejoinBtn.BackgroundColor3 = Color3.fromRGB(175, 55, 55)
 		task.delay(2, function()
 			rejoinBusy = false
-			if rejoinBtn and rejoinBtn.Parent then
-				rejoinBtn.Text = "Rejoin"
-				rejoinBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
-			end
+			rejoinBtn.Text = "Rejoin"
+			rejoinBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
 		end)
 	end
 end)
@@ -934,21 +848,14 @@ local tracked = {}
 local function getBillboardSize()
 	local scale = math.max(0.25, CONFIG.LabelScale or 1)
 	if CONFIG.UseWorldScale then
-		return UDim2.fromScale(
-			CONFIG.WorldSize.X.Scale * scale,
-			CONFIG.WorldSize.Y.Scale * scale
-		)
+		return UDim2.fromScale(CONFIG.WorldSize.X.Scale * scale, CONFIG.WorldSize.Y.Scale * scale)
 	end
-	return UDim2.fromOffset(
-		math.round(CONFIG.FixedSize.X.Offset * scale),
-		math.round(CONFIG.FixedSize.Y.Offset * scale)
-	)
+	return UDim2.fromOffset(math.round(CONFIG.FixedSize.X.Offset * scale), math.round(CONFIG.FixedSize.Y.Offset * scale))
 end
 
 local function applyLabelSizing(lbl, key)
 	local cfg = CONFIG.LabelSizes[key] or { scale = 0.32, pixels = 12 }
 	local scale = math.max(0.25, CONFIG.LabelScale or 1)
-
 	if CONFIG.UseWorldScale then
 		lbl.Size = UDim2.new(1, 0, cfg.scale, 0)
 		lbl.TextScaled = true
@@ -963,44 +870,29 @@ end
 local function refreshAllBillboardSizes()
 	local billboardSize = getBillboardSize()
 	for _, entry in pairs(tracked) do
-		if entry.billboard then
-			entry.billboard.Size = billboardSize
-		end
-		if entry.nameLabel then
-			applyLabelSizing(entry.nameLabel, "Name")
-		end
-		if entry.healthLabel then
-			applyLabelSizing(entry.healthLabel, "Health")
-		end
-		if entry.distLabel then
-			applyLabelSizing(entry.distLabel, "Distance")
-		end
+		if entry.billboard then entry.billboard.Size = billboardSize end
+		if entry.nameLabel then applyLabelSizing(entry.nameLabel, "Name") end
+		if entry.healthLabel then applyLabelSizing(entry.healthLabel, "Health") end
+		if entry.distLabel then applyLabelSizing(entry.distLabel, "Distance") end
 	end
 end
 
--- Visuals tab controls (aim speed + aim mode + aim range + label visibility + damage settings + label size)
+-- ==================== VISUALS TAB CONTROLS ====================
 local aimSpeedBtn = Instance.new("TextButton")
-aimSpeedBtn.Size = UDim2.new(1, 0, 0, 34)
+aimSpeedBtn.Size = UDim2.new(1, 0, 0, 36)
 aimSpeedBtn.ZIndex = 999999
 aimSpeedBtn.Font = Enum.Font.GothamBold
 aimSpeedBtn.TextSize = 13
 aimSpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-aimSpeedBtn.AutoButtonColor = true
 aimSpeedBtn.Parent = visualsPage
-
-local aimSpeedCorner = Instance.new("UICorner")
-aimSpeedCorner.CornerRadius = UDim.new(0, 7)
-aimSpeedCorner.Parent = aimSpeedBtn
+Instance.new("UICorner", aimSpeedBtn).CornerRadius = UDim.new(0, 7)
 
 local function refreshAimSpeedButton()
 	local preset = AIM_SPEED_PRESETS[aimSpeedPresetIndex]
 	CONFIG.AimSmoothness = preset.smoothness
 	aimSpeedBtn.Text = string.format("Aim Speed: %s (%.2f)", preset.name, preset.smoothness)
-	aimSpeedBtn.BackgroundColor3 = (preset.smoothness >= 1.0)
-		and Color3.fromRGB(195, 110, 35)
-		or Color3.fromRGB(52, 56, 68)
+	aimSpeedBtn.BackgroundColor3 = (preset.smoothness >= 1.0) and Color3.fromRGB(195, 110, 35) or Color3.fromRGB(52, 56, 68)
 end
-
 aimSpeedBtn.Activated:Connect(function()
 	aimSpeedPresetIndex = (aimSpeedPresetIndex % #AIM_SPEED_PRESETS) + 1
 	refreshAimSpeedButton()
@@ -1008,17 +900,13 @@ end)
 refreshAimSpeedButton()
 
 local aimModeBtn = Instance.new("TextButton")
-aimModeBtn.Size = UDim2.new(1, 0, 0, 34)
+aimModeBtn.Size = UDim2.new(1, 0, 0, 36)
 aimModeBtn.ZIndex = 999999
 aimModeBtn.Font = Enum.Font.GothamBold
 aimModeBtn.TextSize = 13
 aimModeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-aimModeBtn.AutoButtonColor = true
 aimModeBtn.Parent = visualsPage
-
-local aimModeCorner = Instance.new("UICorner")
-aimModeCorner.CornerRadius = UDim.new(0, 7)
-aimModeCorner.Parent = aimModeBtn
+Instance.new("UICorner", aimModeBtn).CornerRadius = UDim.new(0, 7)
 
 local function refreshAimModeButton()
 	if states.aimTapMode then
@@ -1029,7 +917,6 @@ local function refreshAimModeButton()
 		aimModeBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 	end
 end
-
 aimModeBtn.Activated:Connect(function()
 	states.aimTapMode = not states.aimTapMode
 	setMobileAimHolding(false)
@@ -1038,59 +925,39 @@ end)
 refreshAimModeButton()
 
 local aimRangeBtn = Instance.new("TextButton")
-aimRangeBtn.Size = UDim2.new(1, 0, 0, 34)
+aimRangeBtn.Size = UDim2.new(1, 0, 0, 36)
 aimRangeBtn.ZIndex = 999999
 aimRangeBtn.Font = Enum.Font.GothamBold
 aimRangeBtn.TextSize = 13
 aimRangeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 aimRangeBtn.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
-aimRangeBtn.AutoButtonColor = true
 aimRangeBtn.Parent = visualsPage
-
-local aimRangeCorner = Instance.new("UICorner")
-aimRangeCorner.CornerRadius = UDim.new(0, 7)
-aimRangeCorner.Parent = aimRangeBtn
+Instance.new("UICorner", aimRangeBtn).CornerRadius = UDim.new(0, 7)
 
 local function refreshAimRangeButton()
 	local preset = AIM_DISTANCE_PRESETS[aimDistancePresetIndex]
 	CONFIG.AimMaxDistance = preset.distance
 	aimRangeBtn.Text = "Aim Range: " .. preset.label
 end
-
 aimRangeBtn.Activated:Connect(function()
 	aimDistancePresetIndex = (aimDistancePresetIndex % #AIM_DISTANCE_PRESETS) + 1
 	refreshAimRangeButton()
 end)
 refreshAimRangeButton()
 
-makeMenuButton(visualsPage, "Show Name", states.showName, function(on)
-	states.showName = on
-end)
-
-makeMenuButton(visualsPage, "Show Health", states.showHealth, function(on)
-	states.showHealth = on
-end)
-
-makeMenuButton(visualsPage, "Show Distance", states.showDistance, function(on)
-	states.showDistance = on
-end)
-
-makeMenuButton(visualsPage, "Damage Flash", CONFIG.DamageFlashEnabled, function(on)
-	CONFIG.DamageFlashEnabled = on
-end)
+makeMenuButton(visualsPage, "Show Name", states.showName, function(on) states.showName = on end)
+makeMenuButton(visualsPage, "Show Health", states.showHealth, function(on) states.showHealth = on end)
+makeMenuButton(visualsPage, "Show Distance", states.showDistance, function(on) states.showDistance = on end)
+makeMenuButton(visualsPage, "Damage Flash", CONFIG.DamageFlashEnabled, function(on) CONFIG.DamageFlashEnabled = on end)
 
 local damageColorBtn = Instance.new("TextButton")
-damageColorBtn.Size = UDim2.new(1, 0, 0, 34)
+damageColorBtn.Size = UDim2.new(1, 0, 0, 36)
 damageColorBtn.ZIndex = 999999
 damageColorBtn.Font = Enum.Font.GothamBold
 damageColorBtn.TextSize = 13
 damageColorBtn.TextColor3 = Color3.fromRGB(20, 20, 24)
-damageColorBtn.AutoButtonColor = true
 damageColorBtn.Parent = visualsPage
-
-local dmgCorner = Instance.new("UICorner")
-dmgCorner.CornerRadius = UDim.new(0, 7)
-dmgCorner.Parent = damageColorBtn
+Instance.new("UICorner", damageColorBtn).CornerRadius = UDim.new(0, 7)
 
 local function refreshDamageColorButton()
 	local preset = DAMAGE_COLOR_PRESETS[damagePresetIndex]
@@ -1098,25 +965,21 @@ local function refreshDamageColorButton()
 	damageColorBtn.Text = "Damage Color: " .. preset.name
 	damageColorBtn.BackgroundColor3 = preset.color
 end
-
 damageColorBtn.Activated:Connect(function()
 	damagePresetIndex = (damagePresetIndex % #DAMAGE_COLOR_PRESETS) + 1
 	refreshDamageColorButton()
 end)
+refreshDamageColorButton()
 
 local labelSizeBtn = Instance.new("TextButton")
-labelSizeBtn.Size = UDim2.new(1, 0, 0, 34)
+labelSizeBtn.Size = UDim2.new(1, 0, 0, 36)
 labelSizeBtn.ZIndex = 999999
 labelSizeBtn.Font = Enum.Font.GothamBold
 labelSizeBtn.TextSize = 13
 labelSizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 labelSizeBtn.BackgroundColor3 = Color3.fromRGB(64, 108, 210)
-labelSizeBtn.AutoButtonColor = true
 labelSizeBtn.Parent = visualsPage
-
-local sizeCorner = Instance.new("UICorner")
-sizeCorner.CornerRadius = UDim.new(0, 7)
-sizeCorner.Parent = labelSizeBtn
+Instance.new("UICorner", labelSizeBtn).CornerRadius = UDim.new(0, 7)
 
 local function refreshLabelSizeButton()
 	local preset = LABEL_SIZE_PRESETS[labelSizePresetIndex]
@@ -1124,46 +987,166 @@ local function refreshLabelSizeButton()
 	labelSizeBtn.Text = string.format("Label Size: %s (%.2fx)", preset.name, preset.scale)
 	refreshAllBillboardSizes()
 end
-
 labelSizeBtn.Activated:Connect(function()
 	labelSizePresetIndex = (labelSizePresetIndex % #LABEL_SIZE_PRESETS) + 1
 	refreshLabelSizeButton()
 end)
-
-refreshDamageColorButton()
 refreshLabelSizeButton()
+
+-- ==================== MAP TAB CONTROLS (CURRENTMAP VISUALS) ====================
+makeMenuButton(mapPage, "Pickups ESP", states.showPickups, function(on) states.showPickups = on end)
+makeMenuButton(mapPage, "EmergencyWeapons ESP", states.showEmergencyWeapons, function(on) states.showEmergencyWeapons = on end)
+makeMenuButton(mapPage, "Drawers ESP", states.showDrawers, function(on) states.showDrawers = on end)
+
+local mapVisuals = {}
+
+local function getBasePartOrPrimary(obj)
+	if obj:IsA("BasePart") then return obj end
+	if obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function clearMapVisuals()
+	for obj, item in pairs(mapVisuals) do
+		if item.highlight then item.highlight:Destroy() end
+		if item.billboard then item.billboard:Destroy() end
+		mapVisuals[obj] = nil
+	end
+end
+
+local function registerMapObject(obj, category, color)
+	if mapVisuals[obj] then return end
+	local adornee = getBasePartOrPrimary(obj)
+	if not adornee then return end
+
+	local hl = Instance.new("Highlight")
+	hl.Name = category .. "_Highlight"
+	hl.Adornee = obj
+	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	hl.FillColor = color
+	hl.OutlineColor = color
+	hl.FillTransparency = 0.72
+	hl.OutlineTransparency = 0.1
+	hl.Enabled = false
+	hl.Parent = mapVisualFolder
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = category .. "_Tag"
+	bb.Adornee = adornee
+	bb.AlwaysOnTop = true
+	bb.Size = UDim2.fromOffset(120, 22)
+	bb.StudsOffset = Vector3.new(0, 2.2, 0)
+	bb.Enabled = false
+	bb.Parent = xrayGui
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.TextColor3 = color
+	lbl.TextStrokeTransparency = 0.25
+	lbl.Text = obj.Name
+	lbl.Parent = bb
+
+	mapVisuals[obj] = {
+		category = category,
+		adornee = adornee,
+		highlight = hl,
+		billboard = bb,
+		label = lbl,
+	}
+end
+
+local function scanCurrentMap()
+	clearMapVisuals()
+	local currentMap = Workspace:FindFirstChild(CONFIG.CurrentMapFolderName)
+	if not currentMap then return end
+
+	local colors = {
+		Pickups = CONFIG.PickupsColor,
+		EmergencyWeapons = CONFIG.EmergencyWeaponsColor,
+		Drawers = CONFIG.DrawersColor,
+	}
+
+	for _, folderName in ipairs(CONFIG.MapFolders) do
+		local folder = currentMap:FindFirstChild(folderName)
+		if folder then
+			local color = colors[folderName] or Color3.fromRGB(255, 255, 255)
+			for _, desc in ipairs(folder:GetDescendants()) do
+				if desc:IsA("BasePart") or desc:IsA("Model") then
+					registerMapObject(desc, folderName, color)
+				end
+			end
+			folder.DescendantAdded:Connect(function(desc)
+				if desc:IsA("BasePart") or desc:IsA("Model") then
+					registerMapObject(desc, folderName, color)
+				end
+			end)
+		end
+	end
+end
+
+Workspace.ChildAdded:Connect(function(child)
+	if child.Name == CONFIG.CurrentMapFolderName then
+		task.wait(0.25)
+		scanCurrentMap()
+	end
+end)
+Workspace.ChildRemoved:Connect(function(child)
+	if child.Name == CONFIG.CurrentMapFolderName then
+		clearMapVisuals()
+	end
+end)
+scanCurrentMap()
+
+-- ==================== MASTER ON/OFF TOGGLE ====================
+local function refreshMasterToggle()
+	if states.enabled then
+		masterToggleBtn.Text = "ON"
+		masterToggleBtn.BackgroundColor3 = Color3.fromRGB(46, 160, 88)
+	else
+		masterToggleBtn.Text = "OFF"
+		masterToggleBtn.BackgroundColor3 = Color3.fromRGB(165, 52, 52)
+		setSpectateKnife(false)
+		setMobileAimHolding(false)
+		rightClickAimHolding = false
+	end
+	aimHoldBtn.Visible = UserInputService.TouchEnabled and states.enabled and states.autoAim
+	enforceNoFogLayer()
+	enforceFullBrightLayer()
+end
+
+masterToggleBtn.Activated:Connect(function()
+	states.enabled = not states.enabled
+	refreshMasterToggle()
+end)
+refreshMasterToggle()
 setActiveTab("Main")
 
 toggleBtn.Activated:Connect(function()
-	if dragMoved then
-		return
-	end
+	if btnDragMoved then return end
 	mainFrame.Visible = not mainFrame.Visible
 end)
 
+-- ==================== PLAYER XRAY HELPERS ====================
 local function getBaseColorForPlayer(player)
-	if isStalker(player) then
-		return CONFIG.KnifeColor
-	end
-	if hasTaser(player) then
-		return CONFIG.TaserColor
-	end
+	if isStalker(player) then return CONFIG.KnifeColor end
+	if hasTaser(player) then return CONFIG.TaserColor end
 	return CONFIG.LabelColor
 end
 
 local function applyHighlightColor(entry, color)
-	local hl = entry.highlight
-	if not hl then
-		return
+	if entry.highlight then
+		entry.highlight.FillColor = color
+		entry.highlight.OutlineColor = color
 	end
-	hl.FillColor = color
-	hl.OutlineColor = color
 end
 
 local function setHumanoidNameHidden(humanoid, hide)
-	if not humanoid or not humanoid.Parent then
-		return
-	end
+	if not humanoid or not humanoid.Parent then return end
 	local desired = hide and Enum.HumanoidDisplayDistanceType.None or Enum.HumanoidDisplayDistanceType.Viewer
 	if humanoid.DisplayDistanceType ~= desired then
 		humanoid.DisplayDistanceType = desired
@@ -1172,30 +1155,14 @@ end
 
 local function cleanupPlayer(player)
 	local entry = tracked[player]
-	if not entry then
-		return
-	end
-
-	for _, conn in ipairs(entry.connections) do
-		conn:Disconnect()
-	end
-	for _, conn in ipairs(entry.invConnections) do
-		conn:Disconnect()
-	end
-	if entry.flashTween then
-		entry.flashTween:Cancel()
-	end
-	if entry.billboard then
-		entry.billboard:Destroy()
-	end
-	if entry.highlight then
-		entry.highlight:Destroy()
-	end
-
-	local char = player.Character
-	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-	setHumanoidNameHidden(humanoid, false)
-
+	if not entry then return end
+	for _, conn in ipairs(entry.connections) do conn:Disconnect() end
+	for _, conn in ipairs(entry.invConnections) do conn:Disconnect() end
+	if entry.flashTween then entry.flashTween:Cancel() end
+	if entry.billboard then entry.billboard:Destroy() end
+	if entry.highlight then entry.highlight:Destroy() end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	setHumanoidNameHidden(hum, false)
 	tracked[player] = nil
 end
 
@@ -1207,34 +1174,19 @@ local function applyBaseColor(entry, color)
 end
 
 local function triggerDamageFlash(entry, player)
-	if not CONFIG.DamageFlashEnabled then
-		return
-	end
-
+	if not CONFIG.DamageFlashEnabled then return end
 	entry.damageToken += 1
 	entry.isFlashing = true
 	local myToken = entry.damageToken
-
-	if entry.flashTween then
-		entry.flashTween:Cancel()
-		entry.flashTween = nil
-	end
-
+	if entry.flashTween then entry.flashTween:Cancel() end
 	applyBaseColor(entry, CONFIG.DamageColor)
 
 	task.delay(CONFIG.DamageDuration, function()
-		if entry.damageToken ~= myToken or entry.isDead then
-			return
-		end
-		if not entry.billboard or not entry.billboard.Parent then
-			return
-		end
-
+		if entry.damageToken ~= myToken or entry.isDead or not entry.billboard or not entry.billboard.Parent then return end
 		local targetColor = getBaseColorForPlayer(player)
-		local labels = { entry.nameLabel, entry.healthLabel, entry.distLabel }
 		local tweenInfo = TweenInfo.new(CONFIG.FadeBackTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		local latestTween
-		for _, lbl in ipairs(labels) do
+		for _, lbl in ipairs({ entry.nameLabel, entry.healthLabel, entry.distLabel }) do
 			latestTween = TweenService:Create(lbl, tweenInfo, { TextColor3 = targetColor })
 			latestTween:Play()
 		end
@@ -1249,9 +1201,8 @@ local function triggerDamageFlash(entry, player)
 	end)
 end
 
-local function refreshPlayerInventoryInfo(entry, player)
+local function refreshPlayerState(entry, player)
 	syncStalkerLatch(player)
-
 	if entry.isDead then
 		applyBaseColor(entry, CONFIG.DeadColor)
 		return
@@ -1259,95 +1210,45 @@ local function refreshPlayerInventoryInfo(entry, player)
 	local baseColor = getBaseColorForPlayer(player)
 	applyHighlightColor(entry, baseColor)
 	if not entry.isFlashing then
-		entry.nameLabel.TextColor3 = baseColor
-		entry.healthLabel.TextColor3 = baseColor
-		entry.distLabel.TextColor3 = baseColor
+		applyBaseColor(entry, baseColor)
 	end
 end
 
-local function bindInventoryListeners(entry, player)
-	for _, conn in ipairs(entry.invConnections) do
-		conn:Disconnect()
-	end
+local function bindPlayerListeners(entry, player)
+	for _, conn in ipairs(entry.invConnections) do conn:Disconnect() end
 	table.clear(entry.invConnections)
 
 	local function hookContainer(container)
-		if not container then
-			return
-		end
-		table.insert(entry.invConnections, container.ChildAdded:Connect(function()
-			refreshPlayerInventoryInfo(entry, player)
-		end))
-		table.insert(entry.invConnections, container.ChildRemoved:Connect(function()
-			refreshPlayerInventoryInfo(entry, player)
-		end))
+		if not container then return end
+		table.insert(entry.invConnections, container.ChildAdded:Connect(function() refreshPlayerState(entry, player) end))
+		table.insert(entry.invConnections, container.ChildRemoved:Connect(function() refreshPlayerState(entry, player) end))
 	end
 
 	local function hookPrivateData(privateData)
-		if not privateData then
-			return
-		end
+		if not privateData then return end
 		hookContainer(privateData:FindFirstChild(CONFIG.InventoryFolderName))
-		table.insert(entry.invConnections, privateData.ChildAdded:Connect(function(child)
-			if child.Name == CONFIG.InventoryFolderName then
-				hookContainer(child)
-				refreshPlayerInventoryInfo(entry, player)
-			end
-		end))
-		table.insert(entry.invConnections, privateData.ChildRemoved:Connect(function(child)
-			if child.Name == CONFIG.InventoryFolderName then
-				refreshPlayerInventoryInfo(entry, player)
-			end
-		end))
-		table.insert(entry.invConnections, privateData:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
-			syncStalkerLatch(player)
-			refreshPlayerInventoryInfo(entry, player)
-		end))
+		table.insert(entry.invConnections, privateData:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function() refreshPlayerState(entry, player) end))
+		table.insert(entry.invConnections, privateData:GetAttributeChangedSignal(CONFIG.ClubAttribute):Connect(function() refreshPlayerState(entry, player) end))
 	end
 
 	hookPrivateData(getPrivateData(player))
 	hookContainer(player:FindFirstChild(CONFIG.InventoryFolderName))
 	hookContainer(player:FindFirstChild("Backpack"))
 	hookContainer(player.Character)
-	refreshPlayerInventoryInfo(entry, player)
-
-	local gui = player:FindFirstChild("PlayerGui")
-	if gui then
-		table.insert(entry.invConnections, gui.ChildAdded:Connect(function(child)
-			if child.Name == CONFIG.PrivateDataFolderName then
-				hookPrivateData(child)
-				refreshPlayerInventoryInfo(entry, player)
-			end
-		end))
-	end
-
-	table.insert(entry.invConnections, player.ChildAdded:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
-			hookContainer(child)
-			refreshPlayerInventoryInfo(entry, player)
-		end
-	end))
-	table.insert(entry.invConnections, player.ChildRemoved:Connect(function(child)
-		if child.Name == CONFIG.InventoryFolderName or child.Name == "Backpack" then
-			refreshPlayerInventoryInfo(entry, player)
-		end
-	end))
+	table.insert(entry.invConnections, player:GetAttributeChangedSignal(CONFIG.ClubAttribute):Connect(function() refreshPlayerState(entry, player) end))
+	refreshPlayerState(entry, player)
 end
 
 local function createBillboard(player, character)
 	local head = character:WaitForChild("Head", 5)
 	local humanoid = character:WaitForChild("Humanoid", 5)
-	if not head or not humanoid then
-		return
-	end
-
+	if not head or not humanoid then return end
 	cleanupPlayer(player)
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = player.Name .. "_Xray"
 	billboard.Adornee = head
 	billboard.AlwaysOnTop = true
-	billboard.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	billboard.Size = getBillboardSize()
 	billboard.StudsOffset = CONFIG.StudsOffset
 	billboard.Parent = xrayGui
@@ -1361,38 +1262,30 @@ local function createBillboard(player, character)
 	highlight.Enabled = false
 	highlight.Parent = highlightFolder
 
-	local layout = Instance.new("UIListLayout")
+	local layout = Instance.new("UIListLayout", billboard)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.Padding = UDim.new(0, 1)
-	layout.Parent = billboard
 
-	local function makeLabel(name, sizeKey)
+	local function makeLabel(name, key)
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = name
 		lbl.BackgroundTransparency = 1
-		applyLabelSizing(lbl, sizeKey)
+		applyLabelSizing(lbl, key)
 		lbl.ZIndex = 999999
 		lbl.Font = Enum.Font.GothamBold
 		lbl.TextColor3 = getBaseColorForPlayer(player)
 		lbl.TextStrokeTransparency = 0.25
-		lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
 		lbl.Parent = billboard
 		return lbl
 	end
 
-	local nameLabel = makeLabel("NameLabel", "Name")
-	local healthLabel = makeLabel("HealthLabel", "Health")
-	local distLabel = makeLabel("DistLabel", "Distance")
-
-	nameLabel.Text = player.DisplayName
-
 	local entry = {
 		billboard = billboard,
 		highlight = highlight,
-		nameLabel = nameLabel,
-		healthLabel = healthLabel,
-		distLabel = distLabel,
+		nameLabel = makeLabel("NameLabel", "Name"),
+		healthLabel = makeLabel("HealthLabel", "Health"),
+		distLabel = makeLabel("DistLabel", "Distance"),
 		connections = {},
 		invConnections = {},
 		lastHealth = humanoid.Health,
@@ -1401,177 +1294,111 @@ local function createBillboard(player, character)
 		isFlashing = false,
 		isDead = false,
 	}
+	entry.nameLabel.Text = player.DisplayName
 
 	local function updateHealthState()
 		local hp = math.max(0, math.floor(humanoid.Health))
 		local maxHp = math.max(1, math.floor(humanoid.MaxHealth))
-
 		if hp <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then
 			entry.isDead = true
 			entry.isFlashing = false
 			entry.damageToken += 1
-			if entry.flashTween then
-				entry.flashTween:Cancel()
-				entry.flashTween = nil
-			end
-			healthLabel.Text = "Dead"
+			if entry.flashTween then entry.flashTween:Cancel() end
+			entry.healthLabel.Text = "Dead"
 			applyBaseColor(entry, CONFIG.DeadColor)
 			return
 		end
-
 		entry.isDead = false
-		healthLabel.Text = string.format("HP: %d / %d", hp, maxHp)
-
+		entry.healthLabel.Text = string.format("HP: %d / %d", hp, maxHp)
 		if humanoid.Health < entry.lastHealth then
 			triggerDamageFlash(entry, player)
 		elseif not entry.isFlashing then
 			applyBaseColor(entry, getBaseColorForPlayer(player))
 		end
-
 		entry.lastHealth = humanoid.Health
 	end
 
 	table.insert(entry.connections, humanoid.HealthChanged:Connect(updateHealthState))
 	table.insert(entry.connections, humanoid.Died:Connect(updateHealthState))
-	table.insert(entry.connections, player:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
-		syncStalkerLatch(player)
-		refreshPlayerInventoryInfo(entry, player)
-	end))
+	table.insert(entry.connections, player:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function() refreshPlayerState(entry, player) end))
 
 	tracked[player] = entry
-	bindInventoryListeners(entry, player)
+	bindPlayerListeners(entry, player)
 	updateHealthState()
 end
 
 local function hookPlayer(player)
-	if player == localPlayer then
-		return
-	end
-
-	if player.Character then
-		task.spawn(createBillboard, player, player.Character)
-	end
-
-	player.CharacterAdded:Connect(function(character)
-		task.spawn(createBillboard, player, character)
-	end)
-
+	if player == localPlayer then return end
+	if player.Character then task.spawn(createBillboard, player, player.Character) end
+	player.CharacterAdded:Connect(function(char) task.spawn(createBillboard, player, char) end)
 	player.CharacterRemoving:Connect(function()
-		if spectateTarget == player then
-			setSpectateKnife(false)
-		end
+		if spectateTarget == player then setSpectateKnife(false) end
 		cleanupPlayer(player)
 	end)
 end
 
-for _, player in ipairs(Players:GetPlayers()) do
-	hookPlayer(player)
-end
+for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
 Players.PlayerAdded:Connect(hookPlayer)
-Players.PlayerRemoving:Connect(function(player)
-	stalkerPlayers[player] = nil
-	stalkerNotified[player] = nil
-	if spectateTarget == player then
-		setSpectateKnife(false)
-	end
-	cleanupPlayer(player)
+Players.PlayerRemoving:Connect(function(p)
+	stalkerPlayers[p] = nil
+	stalkerNotified[p] = nil
+	if spectateTarget == p then setSpectateKnife(false) end
+	cleanupPlayer(p)
 end)
 
-localPlayer:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
+localPlayer:GetAttributeChangedSignal(CONFIG.ClubAttribute):Connect(function()
 	syncStalkerLatch(localPlayer)
 end)
 
-local localPrivateData = getPrivateData(localPlayer)
-if localPrivateData then
-	localPrivateData:GetAttributeChangedSignal(CONFIG.InRoundAttribute):Connect(function()
-		syncStalkerLatch(localPlayer)
-	end)
-end
-
-localPlayer.CharacterAdded:Connect(function()
-	if not states.spectateKnife then
-		restoreLocalCamera()
-	end
-end)
-
--- ==================== AUTO AIM LOGIC ====================
+-- ==================== AUTO AIM & SPECTATE ====================
 local function hasLineOfSight(origin, targetPart, character)
-	if not CONFIG.AimRequireLineOfSight then
-		return true
-	end
+	if not CONFIG.AimRequireLineOfSight then return true end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local filter = {}
-	if localPlayer.Character then
-		table.insert(filter, localPlayer.Character)
-	end
-	if character then
-		table.insert(filter, character)
-	end
+	if localPlayer.Character then table.insert(filter, localPlayer.Character) end
+	if character then table.insert(filter, character) end
 	params.FilterDescendantsInstances = filter
-
-	local direction = targetPart.Position - origin
-	local result = Workspace:Raycast(origin, direction, params)
-	return result == nil
+	return Workspace:Raycast(origin, targetPart.Position - origin, params) == nil
 end
 
 local function findBestAimTarget()
-	local myChar = localPlayer.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-	if not myRoot or not camera then
-		return nil
-	end
-
-	local selfInRound = isInRound(localPlayer)
-	if not selfInRound then
-		return nil
-	end
+	local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not myRoot or not camera or not states.enabled or not isInRound(localPlayer) then return nil end
 
 	local localIsStalker = isStalker(localPlayer)
 	local viewportCenter = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
-	local bestPart = nil
-	local bestScore = math.huge
+	local bestPart, bestScore = nil, math.huge
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if player ~= localPlayer and isInRound(player) then
-			if localIsStalker or isStalker(player) then
-				local char = player.Character
-				local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
-
-				if humanoid and root and targetPart and humanoid.Health > 0 and humanoid:GetState() ~= Enum.HumanoidStateType.Dead then
-					local dist = (root.Position - myRoot.Position).Magnitude
-					if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
-						local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
-						if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
-							local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
-							local score = screenDist + dist * 0.35
-							if score < bestScore then
-								bestScore = score
-								bestPart = targetPart
-							end
+		if player ~= localPlayer and isInRound(player) and (localIsStalker or isStalker(player)) then
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local targetPart = (char and char:FindFirstChild(CONFIG.AimTargetPart)) or root
+			if hum and root and targetPart and hum.Health > 0 and hum:GetState() ~= Enum.HumanoidStateType.Dead then
+				local dist = (root.Position - myRoot.Position).Magnitude
+				if CONFIG.AimMaxDistance <= 0 or dist <= CONFIG.AimMaxDistance then
+					local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+					if onScreen and screenPos.Z > 0 and hasLineOfSight(camera.CFrame.Position, targetPart, char) then
+						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - viewportCenter).Magnitude
+						local score = screenDist + dist * 0.35
+						if score < bestScore then
+							bestScore = score
+							bestPart = targetPart
 						end
 					end
 				end
 			end
 		end
 	end
-
 	return bestPart
 end
 
 local function updateSpectateCamera(dt)
-	if not states.spectateKnife or not camera then
-		return
-	end
-
+	if not states.enabled or not states.spectateKnife or not camera then return end
 	local target = spectateTarget
-	local valid = target
-		and target.Parent == Players
-		and isInRound(target)
-		and isStalker(target)
-
+	local valid = target and target.Parent == Players and isInRound(target) and isStalker(target)
 	local char = valid and target.Character or nil
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1584,93 +1411,93 @@ local function updateSpectateCamera(dt)
 		end
 		spectateTarget = target
 		refreshSpectateButton()
-		char = target.Character
-		root = char and char:FindFirstChild("HumanoidRootPart")
-		if not root then
-			return
-		end
+		root = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+		if not root then return end
 	end
 
 	camera.CameraType = Enum.CameraType.Scriptable
 	local focusPos = root.Position + Vector3.new(0, CONFIG.SpectateHeight, 0)
-	local backDir = -root.CFrame.LookVector
-	local camPos = focusPos + backDir * CONFIG.SpectateDistance
-	local desiredCFrame = CFrame.lookAt(camPos, focusPos)
+	local camPos = focusPos + (-root.CFrame.LookVector) * CONFIG.SpectateDistance
+	local desired = CFrame.lookAt(camPos, focusPos)
 	local alpha = math.clamp(1 - math.exp(-CONFIG.SpectateSmoothness * 20 * dt), 0, 1)
-	camera.CFrame = camera.CFrame:Lerp(desiredCFrame, alpha)
+	camera.CFrame = camera.CFrame:Lerp(desired, alpha)
 end
 
 local function updateAutoAim(dt)
+	if not states.enabled then return end
 	if states.spectateKnife then
 		updateSpectateCamera(dt)
 		return
 	end
-
-	local aimActive = states.autoAim and (rightClickAimHolding or mobileAimHolding)
-	if not aimActive or not camera then
-		return
-	end
-
+	if not (states.autoAim and (rightClickAimHolding or mobileAimHolding)) or not camera then return end
 	local targetPart = findBestAimTarget()
-	if not targetPart then
-		return
-	end
+	if not targetPart then return end
 
-	local camPos = camera.CFrame.Position
-	local desiredCFrame = CFrame.lookAt(camPos, targetPart.Position)
+	local desired = CFrame.lookAt(camera.CFrame.Position, targetPart.Position)
 	if CONFIG.AimSmoothness >= 1.0 then
-		camera.CFrame = desiredCFrame
+		camera.CFrame = desired
 	else
 		local alpha = math.clamp(1 - math.exp(-CONFIG.AimSmoothness * 20 * dt), 0, 1)
-		camera.CFrame = camera.CFrame:Lerp(desiredCFrame, alpha)
+		camera.CFrame = camera.CFrame:Lerp(desired, alpha)
 	end
 end
 
 RunService:BindToRenderStep("UnwantedAffectionAutoAim", Enum.RenderPriority.Camera.Value + 1, updateAutoAim)
 
 RunService.RenderStepped:Connect(function()
-	local myChar = localPlayer.Character
-	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 
+	-- Player ESP
 	for player, entry in pairs(tracked) do
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-
-		local allowed = states.xray
-			and isInRound(player)
-			and root ~= nil
-			and humanoid ~= nil
-			and myRoot ~= nil
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local allowed = states.enabled and states.xray and isInRound(player) and root and hum and myRoot
 
 		if not allowed then
 			entry.billboard.Enabled = false
-			if entry.highlight then
-				entry.highlight.Enabled = false
-			end
-			setHumanoidNameHidden(humanoid, false)
+			if entry.highlight then entry.highlight.Enabled = false end
+			setHumanoidNameHidden(hum, false)
 		else
 			local dist = (root.Position - myRoot.Position).Magnitude
 			if CONFIG.MaxDistance > 0 and dist > CONFIG.MaxDistance then
 				entry.billboard.Enabled = false
-				if entry.highlight then
-					entry.highlight.Enabled = false
-				end
-				setHumanoidNameHidden(humanoid, false)
+				if entry.highlight then entry.highlight.Enabled = false end
+				setHumanoidNameHidden(hum, false)
 			else
 				entry.billboard.Enabled = true
 				entry.nameLabel.Visible = states.showName
 				entry.healthLabel.Visible = states.showHealth
 				entry.distLabel.Visible = states.showDistance
 				if entry.highlight then
-					if entry.highlight.Adornee ~= char then
-						entry.highlight.Adornee = char
-					end
+					entry.highlight.Adornee = char
 					entry.highlight.Parent = highlightFolder
 					entry.highlight.Enabled = CONFIG.HighlightEnabled
 				end
-				setHumanoidNameHidden(humanoid, true)
+				setHumanoidNameHidden(hum, true)
 				entry.distLabel.Text = string.format("%d studs", math.floor(dist))
+			end
+		end
+	end
+
+	-- CurrentMap visuals (Pickups, EmergencyWeapons, Drawers)
+	for obj, item in pairs(mapVisuals) do
+		if not obj.Parent then
+			if item.highlight then item.highlight:Destroy() end
+			if item.billboard then item.billboard:Destroy() end
+			mapVisuals[obj] = nil
+		else
+			local catEnabled = states.enabled and (
+				(item.category == "Pickups" and states.showPickups)
+				or (item.category == "EmergencyWeapons" and states.showEmergencyWeapons)
+				or (item.category == "Drawers" and states.showDrawers)
+			)
+			local dist = (myRoot and item.adornee) and (item.adornee.Position - myRoot.Position).Magnitude or 0
+			local inRange = catEnabled and (CONFIG.MapVisualMaxDistance <= 0 or dist <= CONFIG.MapVisualMaxDistance)
+			if item.highlight then item.highlight.Enabled = inRange end
+			if item.billboard then
+				item.billboard.Enabled = inRange
+				item.label.Text = string.format("%s [%d]", obj.Name, math.floor(dist))
 			end
 		end
 	end
